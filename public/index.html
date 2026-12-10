@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color"="#111318">
+  <title>Song Ranker</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="ambient ambient-one"></div>
+  <div class="ambient ambient-two"></div>
+
+  <main class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" role="img" aria-label="Hottest 100 Song Ranker">
+          <svg viewBox="0 0 48 48" aria-hidden="true">
+            <circle class="brand-record" cx="24" cy="24" r="20" />
+            <circle class="brand-groove" cx="24" cy="24" r="13" />
+            <circle class="brand-groove brand-groove-small" cx="24" cy="24" r="7" />
+            <circle class="brand-centre" cx="24" cy="24" r="3" />
+            <path class="brand-bars" d="M31 17v11M35 20v8M27 22v6" />
+          </svg>
+        </div>
+        <div><p class="eyebrow"></p><h1>Song Ranker</h1></div>
+      </div>
+      <div class="top-actions">
+        <button class="icon-button" id="undoBtn" title="Undo last choice" aria-label="Undo last choice" disabled>↶</button>
+        <button class="button ghost" id="spotifyLoginBtn">Log in with Spotify</button>
+      </div>
+    </header>
+
+    <nav class="app-tabs" aria-label="Main navigation">
+      <button class="app-tab active" id="mainTab" data-tab="main">Main</button>
+      <button class="app-tab" id="rankerTab" data-tab="ranker">Ranker</button>
+    </nav>
+
+    <section id="mainView">
+    <section class="source-panel" id="sourcePanel">
+      <div class="source-copy">
+        <p class="eyebrow">Category</p>
+        <h2 id="sourceTitle">Triple J Hottest 100 - 2026</h2>
+        <p id="sourceMeta">Create a shortlist based on this years Triple J Hottest 100</p>
+      </div>
+      <div class="source-controls">
+        <button class="button" id="abcLoadBtn">Browse &amp; create shortlist</button>
+      </div>
+    </section>
+    </section>
+
+    <section id="rankerView" hidden>
+    <section class="ranking-view" id="rankingView">
+      <div class="progress-row">
+        <div>
+          <p class="battle-label" id="battleLabel">Battle 1</p>
+          <p class="progress-label" id="progressLabel">0% sorted</p>
+        </div>
+        <div class="progress-track"><div class="progress-bar" id="progressBar"></div></div>
+      </div>
+
+      <div class="battle-grid" id="battleGrid">
+        <article class="song-card" id="leftCard" role="button" tabindex="0" aria-label="Choose left song">
+          <button class="cover" id="leftSpotify" aria-label="Open left song on Spotify" title="Open on Spotify">♪</button>
+          <div class="song-card-copy"><p id="leftName"></p><span>Choose this one</span></div>
+        </article>
+
+        <div class="choice-column">
+          <button class="choice-button" id="likeBothBtn"><span>Both</span><small>I like both</small></button>
+          <button class="choice-button muted" id="noOpinionBtn"><span>Skip</span><small>No opinion</small></button>
+        </div>
+
+        <article class="song-card" id="rightCard" role="button" tabindex="0" aria-label="Choose right song">
+          <button class="cover" id="rightSpotify" aria-label="Open right song on Spotify" title="Open on Spotify">♪</button>
+          <div class="song-card-copy"><p id="rightName"></p><span>Choose this one</span></div>
+        </article>
+      </div>
+
+      <p class="keyboard-tip"><kbd>←</kbd> <kbd>→</kbd> to choose · <kbd>B</kbd> for both · <kbd>U</kbd> to undo</p>
+    </section>
+
+    <section class="results-view" id="resultsView" hidden>
+      <div class="results-heading">
+        <div><p class="eyebrow">Final ranking</p><h2 id="resultsTitle">Your top songs</h2></div>
+        <div class="results-actions"><button class="button ghost" id="restartBtn" tabindex="0">Rank again</button><button class="button" id="exportBtn" tabindex="0">Export CSV</button></div>
+      </div>
+      <div class="results-list" id="resultsList"></div>
+    </section>
+    </section>
+
+    <template id="shortlistTemplate">
+    <section class="shortlist-workspace">
+      <header class="shortlist-workspace-header">
+        <div>
+          <p class="eyebrow">Triple J Hottest 100 2026</p>
+          <h2>Create your shortlist</h2>
+          <p id="shortlistStatus">Loading every artist page…</p>
+        </div>
+        <div class="shortlist-header-actions">
+          <span class="selection-pill"><strong id="shortlistCount">0</strong> selected</span>
+          <button class="button" id="startShortlist" disabled>Rank shortlist</button>
+        </div>
+      </header>
+
+      <div class="shortlist-tools">
+        <label class="shortlist-search">
+          <span class="search-icon">⌕</span>
+          <input id="shortlistSearch" type="search" placeholder="Search songs or artists" autocomplete="off">
+          <button type="button" id="clearSearch" aria-label="Clear search">×</button>
+        </label>
+        <label class="australian-toggle"><input id="australianOnly" type="checkbox"><span>Australian artists</span></label>
+      </div>
+
+      <div class="artist-filter" id="artistFilter" aria-label="Filter by artist name"></div>
+
+      <div class="shortlist-toolbar-row">
+        <span id="filteredCount">0 tracks</span>
+        <div>
+          <button class="button ghost small-button" id="clearShortlist">Clear selection</button>
+          <button class="button ghost small-button" id="selectFiltered">Select all results</button>
+        </div>
+      </div>
+
+      <div class="shortlist-list" id="shortlistList"></div>
+    </section>
+  </template>
+  </main>
+
+  <dialog id="spotifyDialog">
+    <form method="dialog" class="dialog-card">
+      <button class="dialog-close" value="cancel" aria-label="Close">×</button>
+      <p class="eyebrow">Spotify</p>
+      <h2>Log in to Spotify</h2>
+      <p>Use your own Spotify account to unlock track search and artwork. This app does not ask you to create or enter a Client ID.</p>
+      <div class="dialog-actions">
+        <button type="button" class="button ghost" id="disconnectSpotify">Log out</button>
+        <button type="button" class="button" id="connectSpotify">Log in with Spotify</button>
+      </div>
+      <p class="status" id="spotifyStatus"></p>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+node_modules/
+.env
+.env.*
+!.env.example
+Old FIles/
+Old Files/
+*.log
+*.pem
+*.key
+*.pfx
+secrets/
+coverage/
+dist/
+.DS_Store
+Thumbs.db
