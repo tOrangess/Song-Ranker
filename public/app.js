@@ -10,6 +10,11 @@ let trackOutcomes = new Map();
 let spotifyLoggedIn = false;
 let shortlistLetter = '';
 let outcomeFilter = 'all';
+let spotifyIframeApiPromise;
+let spotifyControllerPromise;
+let spotifyController;
+let currentSpotifyUri = '';
+const thumbnailPromises = new Map();
 
 function escapeHtml(value) {
   return String(value).replace(/[&<>'"]/g, char => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', "'":'&#39;', '"':'&quot;' }[char]));
@@ -56,6 +61,25 @@ function initList() {
 
 function snapshot() {
   return JSON.stringify({ lstMember, cmp1, cmp2, head1, head2, numQuestion, finishSize, finishFlag, equal, nrec, rec });
+}
+
+function calculateTotalSize(songCount) {
+  let pending = [songCount];
+  let total = 0;
+  while (pending.some(count => count >= 2)) {
+    const next = [];
+    for (const count of pending) {
+      if (count < 2) {
+        next.push(count);
+        continue;
+      }
+      const mid = Math.ceil(count / 2);
+      total += count;
+      next.push(mid, count - mid);
+    }
+    pending = next;
+  }
+  return total;
 }
 
 function restoreSnapshot(raw) {
@@ -109,6 +133,7 @@ function sortList(flag) {
     finishFlag = 1;
     showResult();
   } else {
+    numQuestion++;
     showBattle();
   }
   persistPreferences();
@@ -123,7 +148,6 @@ function showBattle() {
   $('rankerEmptyState').hidden = true;
   $('rankingView').hidden = false;
   $('resultsView').hidden = true;
-  closeRankerPlayers();
   const leftIndex = lstMember[cmp1][head1];
   const rightIndex = lstMember[cmp2][head2];
   const left = recordForIndex(leftIndex);
@@ -137,13 +161,16 @@ function showBattle() {
   $('rightName').textContent = right.display || `${right.title} — ${right.artist}`;
   $('leftCard').setAttribute('aria-label', `Choose ${left.title} by ${left.artist}`);
   $('rightCard').setAttribute('aria-label', `Choose ${right.title} by ${right.artist}`);
-  $('leftCard').classList.remove('with-art'); $('rightCard').classList.remove('with-art');
-  $('leftCard').style.backgroundImage = ''; $('rightCard').style.backgroundImage = '';
-  loadRankerArtwork(left, $('leftCard'));
-  loadRankerArtwork(right, $('rightCard'));
-  numQuestion++;
-  enrichSpotifyCard(left, $('leftCard'), $('leftSpotify'));
-  enrichSpotifyCard(right, $('rightCard'), $('rightSpotify'));
+  const leftSongCard = $('leftCard').closest('.song-card');
+  const rightSongCard = $('rightCard').closest('.song-card');
+  for (const card of [leftSongCard, rightSongCard]) {
+    card.classList.remove('with-art');
+    card.style.backgroundImage = '';
+  }
+  loadRankerArtwork(left, leftSongCard);
+  loadRankerArtwork(right, rightSongCard);
+  enrichSpotifyCard(left, leftSongCard, $('leftSpotify'), $('leftCard'));
+  enrichSpotifyCard(right, rightSongCard, $('rightSpotify'), $('rightCard'));
 }
 
 function getThumbnailUrl(record) {
@@ -205,17 +232,127 @@ function getYouTubeUrl(record) {
   return `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`;
 }
 
-function getSpotifyEmbedUrl(record) {
-  if (!record.spotifyId) return '';
-  return `https://open.spotify.com/embed/track/${encodeURIComponent(record.spotifyId)}?utm_source=generator&theme=0`;
-}
-
 function getTrackUrl(record) {
   if (record.spotifyId) return `https://open.spotify.com/track/${record.spotifyId}`;
   return getYouTubeUrl(record);
 }
 
-function configureRankerMedia(record, card, button) {
+function loadSpotifyIframeApi() {
+  if (spotifyIframeApiPromise) return spotifyIframeApiPromise;
+  spotifyIframeApiPromise = new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    const timeout = setTimeout(() => reject(new Error('Spotify player took too long to load')), 12000);
+    window.onSpotifyIframeApiReady = api => {
+      clearTimeout(timeout);
+      resolve(api);
+    };
+    script.src = 'https://open.spotify.com/embed/iframe-api/v1';
+    script.async = true;
+    script.onerror = () => {
+      clearTimeout(timeout);
+      reject(new Error('Spotify player could not be loaded'));
+    };
+    document.head.append(script);
+  });
+  return spotifyIframeApiPromise;
+}
+
+function createSpotifyController(uri) {
+  if (spotifyControllerPromise) return spotifyControllerPromise;
+  spotifyControllerPromise = loadSpotifyIframeApi().then(api => new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error('Spotify player controller was not created')), 12000);
+    api.createController($('sharedSpotifyPlayer'), { uri, width: '100%', height: 152 }, controller => {
+      clearTimeout(timeout);
+      spotifyController = controller;
+      controller.addListener('ready', () => {
+        if (!currentSpotifyUri) return;
+        if (currentSpotifyUri !== uri) controller.loadUri(currentSpotifyUri);
+        controller.play();
+      });
+      controller.addListener('playback_started', () => {
+        $('sharedPlayerStatus').textContent = 'Playback started.';
+      });
+      if (currentSpotifyUri) {
+        controller.loadUri(currentSpotifyUri);
+        controller.play();
+      }
+      resolve(controller);
+    });
+  })).catch(error => {
+    spotifyControllerPromise = null;
+    throw error;
+  });
+  return spotifyControllerPromise;
+}
+
+async function playSharedSpotify(record, sourceButton) {
+  if (!record?.spotifyId) return;
+  const uri = `spotify:track:${record.spotifyId}`;
+  currentSpotifyUri = uri;
+  $('sharedPlayerPanel').hidden = false;
+  $('sharedPlayerTitle').textContent = `${record.title} — ${record.artist}`;
+  $('sharedPlayerStatus').textContent = 'Loading Spotify player…';
+  document.querySelectorAll('.track-listen-button').forEach(button => {
+    button.setAttribute('aria-pressed', String(button === sourceButton));
+  });
+  $('sharedPlayerPanel').scrollIntoView({ block: 'start', behavior: 'smooth' });
+
+  try {
+    if (spotifyController) {
+      spotifyController.loadUri(uri);
+      spotifyController.play();
+    } else {
+      await createSpotifyController(uri);
+    }
+    $('sharedPlayerStatus').textContent = 'If playback does not start automatically, press Play in the Spotify player.';
+  } catch (error) {
+    $('sharedPlayerStatus').textContent = `${error.message}. Use the Spotify controls below to start playback.`;
+    const host = $('sharedSpotifyPlayerHost');
+    host.querySelector('.shared-player-fallback')?.remove();
+    const iframe = document.createElement('iframe');
+    iframe.className = 'shared-player-fallback';
+    iframe.src = `https://open.spotify.com/embed/track/${encodeURIComponent(record.spotifyId)}?utm_source=generator&theme=0&autoplay=true`;
+    iframe.title = `Spotify player for ${record.title} by ${record.artist}`;
+    iframe.allow = 'autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture';
+    iframe.loading = 'eager';
+    host.append(iframe);
+  }
+}
+
+function closeSharedSpotifyPlayer() {
+  spotifyController?.pause();
+  $('sharedSpotifyPlayerHost').querySelector('.shared-player-fallback')?.remove();
+  currentSpotifyUri = '';
+  $('sharedPlayerPanel').hidden = true;
+  document.querySelectorAll('.track-listen-button').forEach(button => button.setAttribute('aria-pressed', 'false'));
+}
+
+function loadTrackThumbnail(record) {
+  const existingUrl = getThumbnailUrl(record);
+  if (existingUrl) return Promise.resolve(existingUrl);
+  if (!record?.spotifyId) return Promise.resolve('');
+  const key = String(record.spotifyId);
+  if (!thumbnailPromises.has(key)) {
+    const request = fetch(`/api/spotify/thumbnail/${encodeURIComponent(key)}`)
+      .then(response => response.ok ? response.json() : null)
+      .then(data => {
+        if (!data?.thumbnailUrl) {
+          thumbnailPromises.delete(key);
+          return '';
+        }
+        record.thumbnailUrl = data.thumbnailUrl;
+        return data.thumbnailUrl;
+      })
+      .catch(() => {
+        thumbnailPromises.delete(key);
+        return '';
+      });
+    thumbnailPromises.set(key, request);
+  }
+  return thumbnailPromises.get(key);
+}
+
+function configureRankerMedia(record, button, choiceButton) {
   const isSpotify = Boolean(record.spotifyId);
   const label = isSpotify
     ? `Play ${record.title} by ${record.artist} on Spotify`
@@ -228,17 +365,17 @@ function configureRankerMedia(record, card, button) {
   button.title = label;
   button.setAttribute('aria-label', label);
   if (isSpotify) {
-    button.setAttribute('aria-controls', `${button.id === 'leftSpotify' ? 'left' : 'right'}MediaPlayer`);
+    button.setAttribute('aria-controls', 'sharedSpotifyPlayer');
     button.setAttribute('aria-expanded', 'false');
   } else {
     button.removeAttribute('aria-controls');
     button.removeAttribute('aria-expanded');
   }
-  card.setAttribute('aria-label', `Choose ${record.title} by ${record.artist}`);
+  choiceButton.setAttribute('aria-label', `Choose ${record.title} by ${record.artist}`);
 }
 
-async function enrichSpotifyCard(record, card, button) {
-  configureRankerMedia(record, card, button);
+async function enrichSpotifyCard(record, card, button, choiceButton) {
+  configureRankerMedia(record, button, choiceButton);
   if (!record.title || record.spotifyId || !spotifyLoggedIn) return;
 
   const key = `${record.title}|${record.artist}`;
@@ -255,7 +392,7 @@ async function enrichSpotifyCard(record, card, button) {
 
   if (!match || button.dataset.trackKey !== key) return;
   record.spotifyId = match.id;
-  configureRankerMedia(record, card, button);
+  configureRankerMedia(record, button, choiceButton);
   const image = match.album?.images?.[0]?.url;
   if (image && card.dataset.artKey === `${record.id || ''}|${record.title}|${record.artist}` && !getThumbnailUrl(record)) {
     card.classList.add('with-art');
@@ -263,36 +400,10 @@ async function enrichSpotifyCard(record, card, button) {
   }
 }
 
-function closeRankerPlayers() {
-  for (const side of ['left', 'right']) {
-    const player = $(`${side}MediaPlayer`);
-    const button = $(`${side}Spotify`);
-    if (!player || !button) continue;
-    player.hidden = true;
-    player.replaceChildren();
-    if (button.dataset.mode === 'spotify') button.setAttribute('aria-expanded', 'false');
-    if (button.dataset.baseLabel) button.setAttribute('aria-label', button.dataset.baseLabel);
-  }
-}
-
-function handleRankerMediaClick(event, button, record, player) {
+function handleRankerMediaClick(event, button, record) {
   if (button.dataset.mode !== 'spotify') return;
   event.preventDefault();
-
-  const opening = player.hidden;
-  closeRankerPlayers();
-  if (!opening) return;
-
-  const iframe = document.createElement('iframe');
-  iframe.className = 'preview-iframe spotify-preview';
-  iframe.src = getSpotifyEmbedUrl(record);
-  iframe.title = `Spotify player for ${record.title} by ${record.artist}`;
-  iframe.allow = 'autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture';
-  iframe.loading = 'lazy';
-  player.append(iframe);
-  player.hidden = false;
-  button.setAttribute('aria-expanded', 'true');
-  button.setAttribute('aria-label', `Close Spotify player for ${record.title} by ${record.artist}`);
+  playSharedSpotify(record, null);
 }
 
 function showResult() {
@@ -311,11 +422,11 @@ function showResult() {
     }
   }
 
-  $('resultsList').innerHTML = rows.map(row => {
+  $('resultsList').innerHTML = rows.map((row, index) => {
     const record = row.record;
     const url = getTrackUrl(record);
     const sourceLabel = record.spotifyId ? 'Open on Spotify' : 'Find on YouTube';
-    return `<article class="result-row"><div class="result-rank">${row.rank}</div><img class="result-art" alt="" src=""><div><div class="result-name">${escapeHtml(record.title)}</div><div class="result-artist">${escapeHtml(record.artist)}</div></div><a class="result-link" href="${url}" target="_blank" rel="noopener noreferrer" title="${sourceLabel}" aria-label="${sourceLabel} for ${escapeHtml(record.title)} by ${escapeHtml(record.artist)}">♪</a></article>`;
+    return `<article class="result-row" data-result-index="${index}"><div class="result-rank">${row.rank}</div><img class="result-art" alt="" loading="lazy"><div><div class="result-name">${escapeHtml(record.title)}</div><div class="result-artist">${escapeHtml(record.artist)}</div></div><a class="result-link" href="${url}" target="_blank" rel="noopener noreferrer" title="${sourceLabel}" aria-label="${sourceLabel} for ${escapeHtml(record.title)} by ${escapeHtml(record.artist)}">♪</a></article>`;
   }).join('');
   loadResultArtwork();
   $('resultsTitle').focus();
@@ -323,14 +434,30 @@ function showResult() {
 }
 
 async function loadResultArtwork() {
-  if (!spotifyLoggedIn) return;
-  const rows = [...document.querySelectorAll('.result-row')];
-  for (let i = 0; i < rows.length; i++) {
-    const record = recordForIndex(lstMember[0][i]);
-    if (record.spotifyId) continue;
-    const match = [...spotifyCache.values()].find(item => item.name === record.title);
-    if (match?.album?.images?.[2]?.url) rows[i].querySelector('.result-art').src = match.album.images[2].url;
-  }
+  const rows = [...document.querySelectorAll('.result-row[data-result-index]')];
+  if (!('IntersectionObserver' in window)) return;
+  const observer = new IntersectionObserver(entries => {
+    entries.forEach(entry => {
+      if (!entry.isIntersecting) return;
+      observer.unobserve(entry.target);
+      const index = Number(entry.target.dataset.resultIndex);
+      const record = recordForIndex(lstMember[0][index]);
+      const image = entry.target.querySelector('.result-art');
+      loadTrackThumbnail(record).then(thumbnailUrl => {
+        if (!image?.isConnected) return;
+        if (!thumbnailUrl) {
+          image.classList.add('artwork-missing');
+          return;
+        }
+        image.addEventListener('error', () => {
+          image.removeAttribute('src');
+          image.classList.add('artwork-missing');
+        }, { once: true });
+        image.src = thumbnailUrl;
+      });
+    });
+  }, { rootMargin: '200px' });
+  rows.forEach(row => observer.observe(row));
 }
 
 function persistPreferences() {
@@ -338,7 +465,7 @@ function persistPreferences() {
     namMember,
     songRecords,
     outcomes: Object.fromEntries(trackOutcomes),
-    ranking: JSON.stringify({ lstMember, cmp1, cmp2, head1, head2, numQuestion, finishSize, finishFlag, equal, nrec, rec }),
+    ranking: JSON.stringify({ lstMember, cmp1, cmp2, head1, head2, numQuestion, totalSize, finishSize, finishFlag, equal, nrec, rec }),
     undoDepth: undoStack.length
   };
   localStorage.setItem('song_ranker_preferences', JSON.stringify(state));
@@ -358,7 +485,9 @@ function restorePreferences() {
     if (saved.ranking) {
       const s = JSON.parse(saved.ranking);
       lstMember = s.lstMember || []; cmp1 = s.cmp1; cmp2 = s.cmp2; head1 = s.head1 || 0; head2 = s.head2 || 0;
-      numQuestion = s.numQuestion || 1; finishSize = s.finishSize || 0; finishFlag = s.finishFlag || 0;
+      numQuestion = s.numQuestion || 1; totalSize = Number.isFinite(s.totalSize) ? s.totalSize : calculateTotalSize(namMember.length);
+      finishSize = s.finishSize || 0; finishFlag = s.finishFlag || 0;
+      if (finishSize === 0) numQuestion = 1;
       equal = s.equal || []; nrec = s.nrec || 0; rec = s.rec || [];
       if (namMember.length && lstMember.length) {
         if (finishFlag) showResult();
@@ -417,11 +546,6 @@ function bindShortlistControls() {
   if (!$('shortlistSearch') || $('shortlistSearch').dataset.bound) return;
   $('shortlistSearch').dataset.bound = 'true';
   $('shortlistSearch').addEventListener('input', renderShortlist);
-  $('clearSearch')?.addEventListener('click', () => {
-    $('shortlistSearch').value = '';
-    $('shortlistSearch').focus();
-    renderShortlist();
-  });
   $('australianOnly').addEventListener('change', renderShortlist);
   $('clearShortlist').addEventListener('click', () => {
     trackOutcomes.clear(); resetRankingWhenSelectionChanges(); renderShortlist(); persistPreferences();
@@ -525,19 +649,16 @@ function renderShortlist() {
           <div class="track-entry">
             <div class="shortlist-track outcome-${trackOutcomes.get(String(track.id)) || 'unreviewed'}" data-track-id="${escapeHtml(track.id)}">
               <div class="track-select">
-                <span class="track-check" aria-hidden="true">✓</span>
-                ${getThumbnailUrl(track) ? `<img class="track-thumbnail" src="${escapeHtml(getThumbnailUrl(track))}" alt="" loading="lazy" onerror="this.style.display='none'">` : ''}
-                <span class="shortlist-track-copy"><strong>${escapeHtml(track.title)}</strong></span>
+                ${getThumbnailUrl(track) ? `<img class="track-thumbnail" src="${escapeHtml(getThumbnailUrl(track))}" alt="" loading="lazy">` : ''}
+                <span class="shortlist-track-copy"><strong>${escapeHtml(track.title)}</strong>${track.australian ? '<span class="shortlist-badge">AUSTRALIAN</span>' : ''}</span>
               </div>
-              ${track.australian ? '<span class="shortlist-badge">AUSTRALIAN</span>' : ''}
               <div class="outcome-picker" role="group" aria-label="Set outcome for ${escapeHtml(track.title)} by ${escapeHtml(track.artist)}">
                 ${['yes', 'no', 'maybe'].map(outcome => `<button type="button" class="outcome-button outcome-${outcome} ${trackOutcomes.get(String(track.id)) === outcome ? 'active' : ''}" data-outcome="${outcome}" aria-pressed="${trackOutcomes.get(String(track.id)) === outcome}" title="Mark ${escapeHtml(track.title)} ${outcome}">${outcome[0].toUpperCase() + outcome.slice(1)}</button>`).join('')}
               </div>
               ${track.spotifyId
-                ? `<button type="button" class="track-listen-button" data-track-id="${escapeHtml(track.id)}" aria-controls="spotify-player-${escapeHtml(track.id)}" aria-expanded="false" aria-label="Play ${escapeHtml(track.title)} by ${escapeHtml(track.artist)} on Spotify"><span aria-hidden="true">▶</span><span>Listen</span></button>`
+                ? `<button type="button" class="track-listen-button" data-track-id="${escapeHtml(track.id)}" aria-controls="sharedSpotifyPlayer" aria-pressed="false" aria-label="Play ${escapeHtml(track.title)} by ${escapeHtml(track.artist)} on Spotify"><span aria-hidden="true">▶</span><span>Listen</span></button>`
                 : `<a class="track-preview-button" href="${escapeHtml(getYouTubeUrl(track))}" target="_blank" rel="noopener noreferrer" title="Open on YouTube in a new tab" aria-label="Open ${escapeHtml(track.title)} on YouTube in a new tab"><span aria-hidden="true">▶</span><span>Open YouTube</span></a>`}
             </div>
-            ${track.spotifyId ? `<div class="track-inline-player" id="spotify-player-${escapeHtml(track.id)}" data-player-for="${escapeHtml(track.id)}" hidden></div>` : ''}
           </div>`).join('')}
       </div>
     </section>`).join('');
@@ -557,7 +678,7 @@ function updateOutcomeCounts() {
     if (countElement) countElement.textContent = count;
   }
   $('shortlistCount').textContent = counts.yes;
-  $('startShortlist').textContent = `Rank ${counts.yes} Yes songs`;
+  $('startShortlist').textContent = `Rank ${counts.yes} songs`;
   $('startShortlist').disabled = counts.yes < 2;
   updateRankerStartState();
 }
@@ -570,8 +691,8 @@ function updateRankerStartState() {
   const count = getSelectedTracks().length;
   $('rankerEmptyMessage').textContent = count >= 2
     ? `${count} songs are ready. Starting will reset ranking progress.`
-    : `${count} song${count === 1 ? '' : 's'} selected. Choose at least two songs on Main.`;
-  $('rankerStartBtn').textContent = count >= 2 ? `Start battles with ${count} songs` : 'Choose songs on Main';
+    : `${count} song${count === 1 ? '' : 's'} selected. Choose at least two songs on Shortlist.`;
+  $('rankerStartBtn').textContent = count >= 2 ? `Start battles with ${count} songs` : 'Choose songs on Shortlist';
 }
 
 function resetActiveRanking() {
@@ -584,7 +705,7 @@ function resetActiveRanking() {
   $('rankingView').hidden = true;
   $('resultsView').hidden = true;
   $('undoBtn').disabled = true;
-  closeRankerPlayers();
+  closeSharedSpotifyPlayer();
   persistPreferences();
 }
 
@@ -616,7 +737,7 @@ function switchTab(tab) {
   $('rankerTab').setAttribute('aria-selected', String(tab === 'ranker'));
   $('mainTab').tabIndex = tab === 'main' ? 0 : -1;
   $('rankerTab').tabIndex = tab === 'ranker' ? 0 : -1;
-  $('backToMainBtn').hidden = tab === 'main';
+  $('backToShortlistBtn').hidden = tab === 'main';
   document.querySelector('.skip-link')?.setAttribute('href', `#${tab}View`);
   localStorage.setItem('song_ranker_active_tab', tab);
 }
@@ -682,7 +803,7 @@ $('mainTab').addEventListener('click', () => switchTab('main'));
 $('rankerTab').addEventListener('click', () => switchTab('ranker'));
 $('mainTab').addEventListener('keydown', handleTabKeydown);
 $('rankerTab').addEventListener('keydown', handleTabKeydown);
-$('backToMainBtn').addEventListener('click', () => { switchTab('main'); $('mainTab').focus(); });
+$('backToShortlistBtn').addEventListener('click', () => { switchTab('main'); $('mainTab').focus(); });
 $('rankerStartBtn').addEventListener('click', async () => {
   if (getSelectedTracks().length >= 2) return startShortlistRanking();
   switchTab('main');
@@ -697,8 +818,9 @@ $('leftCard').addEventListener('click', event => { if (!event.target.closest('.c
 $('rightCard').addEventListener('click', event => { if (!event.target.closest('.cover') && finishFlag === 0) sortList(1); });
 $('likeBothBtn').addEventListener('click', () => { if (finishFlag === 0) sortList(0); });
 $('noOpinionBtn').addEventListener('click', () => { if (finishFlag === 0) sortList(0); });
-$('leftSpotify').addEventListener('click', event => handleRankerMediaClick(event, event.currentTarget, recordForIndex(lstMember[cmp1][head1]), $('leftMediaPlayer')));
-$('rightSpotify').addEventListener('click', event => handleRankerMediaClick(event, event.currentTarget, recordForIndex(lstMember[cmp2][head2]), $('rightMediaPlayer')));
+$('leftSpotify').addEventListener('click', event => handleRankerMediaClick(event, event.currentTarget, recordForIndex(lstMember[cmp1][head1])));
+$('rightSpotify').addEventListener('click', event => handleRankerMediaClick(event, event.currentTarget, recordForIndex(lstMember[cmp2][head2])));
+$('sharedPlayerClose').addEventListener('click', closeSharedSpotifyPlayer);
 
 window.addEventListener('keydown', event => {
   if ($('rankerView').hidden || event.target?.closest?.('input,textarea,select,button,a,[contenteditable="true"]')) return;
@@ -748,69 +870,70 @@ function handleShortlistPlaybackClick(event) {
   const listenButton = event.target.closest('.track-listen-button');
   if (listenButton) {
     const record = localTracks.find(track => track.id === listenButton.dataset.trackId);
-    const entry = listenButton.closest('.track-entry');
-    const player = entry?.querySelector('.track-inline-player');
-    if (!record?.spotifyId || !player) return;
-
-    const opening = player.hidden;
-    document.querySelectorAll('.track-inline-player:not([hidden])').forEach(openPlayer => {
-      openPlayer.hidden = true;
-      openPlayer.replaceChildren();
-      const openButton = openPlayer.closest('.track-entry')?.querySelector('.track-listen-button');
-      openButton?.setAttribute('aria-expanded', 'false');
-      if (openButton) {
-        const closedRecord = localTracks.find(track => String(track.id) === openButton.dataset.trackId);
-        openButton.querySelector('span:last-child').textContent = 'Listen';
-        openButton.setAttribute('aria-label', `Play ${closedRecord?.title || 'track'}${closedRecord?.artist ? ` by ${closedRecord.artist}` : ''} on Spotify`);
-      }
-    });
-
-    if (opening) {
-      const iframe = document.createElement('iframe');
-      iframe.className = 'preview-iframe spotify-preview';
-      iframe.src = getSpotifyEmbedUrl(record);
-      iframe.title = `Spotify player for ${record.title} by ${record.artist}`;
-      iframe.allow = 'autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture';
-      iframe.loading = 'lazy';
-      player.append(iframe);
-      player.hidden = false;
-      listenButton.setAttribute('aria-expanded', 'true');
-      listenButton.querySelector('span:last-child').textContent = 'Close';
-      listenButton.setAttribute('aria-label', `Close Spotify player for ${record.title} by ${record.artist}`);
-    }
+    if (record) playSharedSpotify(record, listenButton);
     return;
   }
 
 }
 
 if ('IntersectionObserver' in window) {
+  function retryShortlistThumbnail(row, image) {
+    const record = localTracks.find(track => String(track.id) === row.dataset.trackId);
+    const youtubeId = record && getYouTubeVideoId(record);
+    if (youtubeId) {
+      const fallbacks = ['hqdefault', 'sddefault', 'default'];
+      const next = Number(image.dataset.fallbackIndex || 0);
+      if (next < fallbacks.length) {
+        image.dataset.fallbackIndex = String(next + 1);
+        image.src = `https://img.youtube.com/vi/${youtubeId}/${fallbacks[next]}.jpg`;
+        return;
+      }
+    }
+
+    if (record?.spotifyId && record.thumbnailUrl === image.src) {
+      delete record.thumbnailUrl;
+      thumbnailPromises.delete(String(record.spotifyId));
+    }
+    image.remove();
+    const attempts = Number(row.dataset.thumbnailAttempts || 0) + 1;
+    row.dataset.thumbnailAttempts = String(attempts);
+    if (record?.spotifyId && attempts < 3 && row.isConnected) {
+      setTimeout(() => thumbnailObserver.observe(row), 1500 * attempts);
+    }
+  }
+
   const thumbnailObserver = new IntersectionObserver(entries => {
     entries.forEach(async entry => {
       if (!entry.isIntersecting) return;
       thumbnailObserver.unobserve(entry.target);
       const record = localTracks.find(track => track.id === entry.target.dataset.trackId);
       if (!record?.spotifyId || getThumbnailUrl(record)) return;
-
-      try {
-        const response = await fetch(`/api/spotify/thumbnail/${encodeURIComponent(record.spotifyId)}`);
-        if (!response.ok) return;
-        const data = await response.json();
-        if (!data.thumbnailUrl) return;
-        record.thumbnailUrl = data.thumbnailUrl;
-        const select = entry.target.querySelector('.track-select');
-        if (select && !select.querySelector('.track-thumbnail')) {
-          const image = document.createElement('img');
-          image.className = 'track-thumbnail';
-          image.alt = '';
-          image.loading = 'lazy';
-          image.src = data.thumbnailUrl;
-          select.insertBefore(image, select.querySelector('.shortlist-track-copy'));
-        }
-      } catch {}
+      const thumbnailUrl = await loadTrackThumbnail(record);
+      const select = entry.target.querySelector('.track-select');
+      if (thumbnailUrl && select && !select.querySelector('.track-thumbnail')) {
+        const image = document.createElement('img');
+        image.className = 'track-thumbnail';
+        image.alt = '';
+        image.loading = 'lazy';
+        image.src = thumbnailUrl;
+        image.addEventListener('error', () => retryShortlistThumbnail(entry.target, image));
+        select.insertBefore(image, select.querySelector('.shortlist-track-copy'));
+      } else if (!thumbnailUrl && entry.target.isConnected) {
+        const attempts = Number(entry.target.dataset.thumbnailAttempts || 0) + 1;
+        entry.target.dataset.thumbnailAttempts = String(attempts);
+        if (attempts < 3) setTimeout(() => thumbnailObserver.observe(entry.target), 1500 * attempts);
+      }
     });
   }, { rootMargin: '200px' });
 
   window.observeShortlistThumbnails = () => {
-    document.querySelectorAll('.shortlist-track[data-track-id]').forEach(row => thumbnailObserver.observe(row));
+    document.querySelectorAll('.shortlist-track[data-track-id]').forEach(row => {
+      const image = row.querySelector('.track-thumbnail');
+      if (image && image.dataset.errorBound !== 'true') {
+        image.dataset.errorBound = 'true';
+        image.addEventListener('error', () => retryShortlistThumbnail(row, image));
+      }
+      thumbnailObserver.observe(row);
+    });
   };
 }

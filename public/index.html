@@ -24,16 +24,28 @@
             <path class="brand-bars" d="M31 17v11M35 20v8M27 22v6" />
           </svg>
         </div>
-        <div><p class="eyebrow">Triple J Hottest 100</p><h1>Song Ranker</h1></div>
+        <div><p class="eyebrow">Music Matchups</p><h1>Song Ranker</h1></div>
       </div>
       <div class="top-actions">
-        <button class="button ghost" id="backToMainBtn" type="button" hidden>← Back to Main</button>
+        <button class="button ghost" id="backToShortlistBtn" type="button" hidden>← Back to Shortlist</button>
         <button class="button ghost" id="spotifyLoginBtn">Log in with Spotify</button>
       </div>
     </header>
 
-    <nav class="app-tabs" role="tablist" aria-label="Main views">
-      <button class="app-tab active" id="mainTab" type="button" role="tab" data-tab="main" aria-controls="mainView" aria-selected="true" tabindex="0">Main</button>
+    <section class="shared-player" id="sharedPlayerPanel" aria-label="Spotify player" hidden>
+      <div class="shared-player-heading">
+        <div>
+          <p class="eyebrow">Now playing</p>
+          <p id="sharedPlayerTitle" aria-live="polite">Select a song to play</p>
+        </div>
+        <button class="button ghost small-button" id="sharedPlayerClose" type="button">Close player</button>
+      </div>
+      <div id="sharedSpotifyPlayerHost"><div id="sharedSpotifyPlayer"></div></div>
+      <p class="shared-player-status" id="sharedPlayerStatus" role="status" aria-live="polite"></p>
+    </section>
+
+    <nav class="app-tabs" role="tablist" aria-label="Shortlist and ranking views">
+      <button class="app-tab active" id="mainTab" type="button" role="tab" data-tab="main" aria-controls="mainView" aria-selected="true" tabindex="0">Shortlist</button>
       <button class="app-tab" id="rankerTab" type="button" role="tab" data-tab="ranker" aria-controls="rankerView" aria-selected="false" tabindex="-1">Ranker</button>
     </nav>
 
@@ -55,8 +67,8 @@
     <section class="ranker-empty" id="rankerEmptyState">
       <p class="eyebrow">Song ranking</p>
       <h2 id="rankerEmptyTitle">Choose songs to start battles</h2>
-      <p id="rankerEmptyMessage" role="status" aria-live="polite">No songs selected. Choose at least two songs on Main.</p>
-      <button class="button" id="rankerStartBtn" type="button">Choose songs on Main</button>
+      <p id="rankerEmptyMessage" role="status" aria-live="polite">No songs selected. Choose at least two songs on Shortlist.</p>
+      <button class="button" id="rankerStartBtn" type="button">Choose songs on Shortlist</button>
     </section>
     <section class="ranking-view" id="rankingView" hidden>
       <div class="progress-row">
@@ -76,9 +88,8 @@
             <button class="song-choice" id="leftCard" type="button" aria-label="Choose left song">
               <span class="song-card-copy"><span class="song-title" id="leftName"></span><span>Choose this song</span></span>
             </button>
-            <a class="cover" id="leftSpotify" href="#" target="_blank" rel="noopener noreferrer" aria-controls="leftMediaPlayer" aria-expanded="false" aria-label="Play left song">♪</a>
+            <a class="cover" id="leftSpotify" href="#" target="_blank" rel="noopener noreferrer" aria-controls="sharedSpotifyPlayer" aria-expanded="false" aria-label="Play left song">♪</a>
           </article>
-          <div class="ranker-media-player" id="leftMediaPlayer" hidden></div>
         </div>
 
         <div class="choice-column">
@@ -91,9 +102,8 @@
             <button class="song-choice" id="rightCard" type="button" aria-label="Choose right song">
               <span class="song-card-copy"><span class="song-title" id="rightName"></span><span>Choose this song</span></span>
             </button>
-            <a class="cover" id="rightSpotify" href="#" target="_blank" rel="noopener noreferrer" aria-controls="rightMediaPlayer" aria-expanded="false" aria-label="Play right song">♪</a>
+            <a class="cover" id="rightSpotify" href="#" target="_blank" rel="noopener noreferrer" aria-controls="sharedSpotifyPlayer" aria-expanded="false" aria-label="Play right song">♪</a>
           </article>
-          <div class="ranker-media-player" id="rightMediaPlayer" hidden></div>
         </div>
       </div>
 
@@ -127,7 +137,6 @@
         <label class="shortlist-search">
           <span class="search-icon">⌕</span>
           <input id="shortlistSearch" type="search" aria-label="Search songs by song or artist" placeholder="Search songs or artists" autocomplete="off">
-          <button type="button" id="clearSearch" aria-label="Clear search">×</button>
         </label>
         <label class="australian-toggle"><input id="australianOnly" type="checkbox"><span>Australian artists</span></label>
       </div>
@@ -146,8 +155,8 @@
       <div class="shortlist-toolbar-row">
         <span id="filteredCount" role="status" aria-live="polite" aria-atomic="true">0 tracks</span>
         <div>
-          <button class="button ghost small-button" id="clearShortlist">Clear outcomes</button>
-          <button class="button ghost small-button" id="selectFiltered">Mark results Yes</button>
+          <button class="button ghost small-button" id="clearShortlist">Clear all selections</button>
+          <button class="button ghost small-button" id="selectFiltered">Set all as Yes</button>
         </div>
       </div>
 
