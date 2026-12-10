@@ -3,11 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color"="#111318">
+  <meta name="theme-color" content="#111318">
   <title>Song Ranker</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+  <a class="skip-link" href="#mainView">Skip to current view</a>
   <div class="ambient ambient-one"></div>
   <div class="ambient ambient-two"></div>
 
@@ -23,20 +24,20 @@
             <path class="brand-bars" d="M31 17v11M35 20v8M27 22v6" />
           </svg>
         </div>
-        <div><p class="eyebrow"></p><h1>Song Ranker</h1></div>
+        <div><p class="eyebrow">Triple J Hottest 100</p><h1>Song Ranker</h1></div>
       </div>
       <div class="top-actions">
-        <button class="icon-button" id="undoBtn" title="Undo last choice" aria-label="Undo last choice" disabled>↶</button>
+        <button class="button ghost" id="backToMainBtn" type="button" hidden>← Back to Main</button>
         <button class="button ghost" id="spotifyLoginBtn">Log in with Spotify</button>
       </div>
     </header>
 
-    <nav class="app-tabs" aria-label="Main navigation">
-      <button class="app-tab active" id="mainTab" data-tab="main">Main</button>
-      <button class="app-tab" id="rankerTab" data-tab="ranker">Ranker</button>
+    <nav class="app-tabs" role="tablist" aria-label="Main views">
+      <button class="app-tab active" id="mainTab" type="button" role="tab" data-tab="main" aria-controls="mainView" aria-selected="true" tabindex="0">Main</button>
+      <button class="app-tab" id="rankerTab" type="button" role="tab" data-tab="ranker" aria-controls="rankerView" aria-selected="false" tabindex="-1">Ranker</button>
     </nav>
 
-    <section id="mainView">
+    <section id="mainView" role="tabpanel" aria-labelledby="mainTab" tabindex="0">
     <section class="source-panel" id="sourcePanel">
       <div class="source-copy">
         <p class="eyebrow">Category</p>
@@ -44,45 +45,64 @@
         <p id="sourceMeta">Create a shortlist based on this years Triple J Hottest 100</p>
       </div>
       <div class="source-controls">
-        <button class="button" id="abcLoadBtn">Browse &amp; create shortlist</button>
+        <button class="button" id="localTracksBtn">Browse &amp; create shortlist</button>
       </div>
     </section>
     </section>
 
-    <section id="rankerView" hidden>
-    <section class="ranking-view" id="rankingView">
+    <section id="rankerView" role="tabpanel" aria-labelledby="rankerTab" tabindex="0" hidden>
+    <h2 class="visually-hidden">Song ranking</h2>
+    <section class="ranker-empty" id="rankerEmptyState">
+      <p class="eyebrow">Song ranking</p>
+      <h2 id="rankerEmptyTitle">Choose songs to start battles</h2>
+      <p id="rankerEmptyMessage" role="status" aria-live="polite">No songs selected. Choose at least two songs on Main.</p>
+      <button class="button" id="rankerStartBtn" type="button">Choose songs on Main</button>
+    </section>
+    <section class="ranking-view" id="rankingView" hidden>
       <div class="progress-row">
         <div>
-          <p class="battle-label" id="battleLabel">Battle 1</p>
-          <p class="progress-label" id="progressLabel">0% sorted</p>
+          <p class="battle-label" id="battleLabel" aria-live="polite" aria-atomic="true">Battle 1</p>
+          <p class="progress-label" id="progressLabel" role="status" aria-live="polite" aria-atomic="true">0% sorted</p>
         </div>
-        <div class="progress-track"><div class="progress-bar" id="progressBar"></div></div>
+        <div class="ranking-progress-actions">
+          <button class="button ghost" id="undoBtn" title="Undo the last battle choice" aria-label="Undo the last battle choice" disabled>Undo</button>
+          <div class="progress-track" role="progressbar" aria-label="Ranking progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="progress-bar" id="progressBar"></div></div>
+        </div>
       </div>
 
       <div class="battle-grid" id="battleGrid">
-        <article class="song-card" id="leftCard" role="button" tabindex="0" aria-label="Choose left song">
-          <button class="cover" id="leftSpotify" aria-label="Open left song on Spotify" title="Open on Spotify">♪</button>
-          <div class="song-card-copy"><p id="leftName"></p><span>Choose this one</span></div>
-        </article>
+        <div class="battle-song">
+          <article class="song-card">
+            <button class="song-choice" id="leftCard" type="button" aria-label="Choose left song">
+              <span class="song-card-copy"><span class="song-title" id="leftName"></span><span>Choose this song</span></span>
+            </button>
+            <a class="cover" id="leftSpotify" href="#" target="_blank" rel="noopener noreferrer" aria-controls="leftMediaPlayer" aria-expanded="false" aria-label="Play left song">♪</a>
+          </article>
+          <div class="ranker-media-player" id="leftMediaPlayer" hidden></div>
+        </div>
 
         <div class="choice-column">
           <button class="choice-button" id="likeBothBtn"><span>Both</span><small>I like both</small></button>
           <button class="choice-button muted" id="noOpinionBtn"><span>Skip</span><small>No opinion</small></button>
         </div>
 
-        <article class="song-card" id="rightCard" role="button" tabindex="0" aria-label="Choose right song">
-          <button class="cover" id="rightSpotify" aria-label="Open right song on Spotify" title="Open on Spotify">♪</button>
-          <div class="song-card-copy"><p id="rightName"></p><span>Choose this one</span></div>
-        </article>
+        <div class="battle-song">
+          <article class="song-card">
+            <button class="song-choice" id="rightCard" type="button" aria-label="Choose right song">
+              <span class="song-card-copy"><span class="song-title" id="rightName"></span><span>Choose this song</span></span>
+            </button>
+            <a class="cover" id="rightSpotify" href="#" target="_blank" rel="noopener noreferrer" aria-controls="rightMediaPlayer" aria-expanded="false" aria-label="Play right song">♪</a>
+          </article>
+          <div class="ranker-media-player" id="rightMediaPlayer" hidden></div>
+        </div>
       </div>
 
-      <p class="keyboard-tip"><kbd>←</kbd> <kbd>→</kbd> to choose · <kbd>B</kbd> for both · <kbd>U</kbd> to undo</p>
     </section>
 
     <section class="results-view" id="resultsView" hidden>
       <div class="results-heading">
-        <div><p class="eyebrow">Final ranking</p><h2 id="resultsTitle">Your top songs</h2></div>
-        <div class="results-actions"><button class="button ghost" id="restartBtn" tabindex="0">Rank again</button><button class="button" id="exportBtn" tabindex="0">Export CSV</button></div>
+        <div><p class="eyebrow">Final ranking</p><h2 id="resultsTitle" tabindex="-1">Your top songs</h2></div>
+        <div class="results-actions"><button class="button ghost" id="restartBtn">Rank again</button><button class="button" id="exportBtn">Export CSV</button></div>
       </div>
       <div class="results-list" id="resultsList"></div>
     </section>
@@ -90,34 +110,44 @@
 
     <template id="shortlistTemplate">
     <section class="shortlist-workspace">
+      <div class="shortlist-sticky-stack">
       <header class="shortlist-workspace-header">
         <div>
           <p class="eyebrow">Triple J Hottest 100 2026</p>
           <h2>Create your shortlist</h2>
-          <p id="shortlistStatus">Loading every artist page…</p>
+          <p id="shortlistStatus" role="status" aria-live="polite" aria-atomic="true">Load the local track catalogue to begin.</p>
         </div>
         <div class="shortlist-header-actions">
-          <span class="selection-pill"><strong id="shortlistCount">0</strong> selected</span>
-          <button class="button" id="startShortlist" disabled>Rank shortlist</button>
+          <span class="selection-pill" role="status" aria-live="polite" aria-atomic="true"><strong id="shortlistCount">0</strong> Yes to rank</span>
+          <button class="button" id="startShortlist" disabled>Rank 0 Yes songs</button>
         </div>
       </header>
 
       <div class="shortlist-tools">
         <label class="shortlist-search">
           <span class="search-icon">⌕</span>
-          <input id="shortlistSearch" type="search" placeholder="Search songs or artists" autocomplete="off">
+          <input id="shortlistSearch" type="search" aria-label="Search songs by song or artist" placeholder="Search songs or artists" autocomplete="off">
           <button type="button" id="clearSearch" aria-label="Clear search">×</button>
         </label>
         <label class="australian-toggle"><input id="australianOnly" type="checkbox"><span>Australian artists</span></label>
       </div>
 
-      <div class="artist-filter" id="artistFilter" aria-label="Filter by artist name"></div>
+      <div class="artist-filter" id="artistFilter" role="group" aria-label="Filter by artist name"></div>
+
+      <div class="outcome-filter" id="outcomeFilter" role="group" aria-label="Filter by shortlist outcome">
+        <button type="button" class="outcome-filter-button active" data-outcome-filter="all" aria-pressed="true">All <span id="outcomeCount-all">0</span></button>
+        <button type="button" class="outcome-filter-button" data-outcome-filter="unreviewed" aria-pressed="false">Unreviewed <span id="outcomeCount-unreviewed">0</span></button>
+        <button type="button" class="outcome-filter-button" data-outcome-filter="yes" aria-pressed="false">Yes <span id="outcomeCount-yes">0</span></button>
+        <button type="button" class="outcome-filter-button" data-outcome-filter="no" aria-pressed="false">No <span id="outcomeCount-no">0</span></button>
+        <button type="button" class="outcome-filter-button" data-outcome-filter="maybe" aria-pressed="false">Maybe <span id="outcomeCount-maybe">0</span></button>
+      </div>
+      </div>
 
       <div class="shortlist-toolbar-row">
-        <span id="filteredCount">0 tracks</span>
+        <span id="filteredCount" role="status" aria-live="polite" aria-atomic="true">0 tracks</span>
         <div>
-          <button class="button ghost small-button" id="clearShortlist">Clear selection</button>
-          <button class="button ghost small-button" id="selectFiltered">Select all results</button>
+          <button class="button ghost small-button" id="clearShortlist">Clear outcomes</button>
+          <button class="button ghost small-button" id="selectFiltered">Mark results Yes</button>
         </div>
       </div>
 
@@ -126,17 +156,17 @@
   </template>
   </main>
 
-  <dialog id="spotifyDialog">
+  <dialog id="spotifyDialog" aria-labelledby="spotifyDialogTitle">
     <form method="dialog" class="dialog-card">
       <button class="dialog-close" value="cancel" aria-label="Close">×</button>
       <p class="eyebrow">Spotify</p>
-      <h2>Log in to Spotify</h2>
+      <h2 id="spotifyDialogTitle">Log in to Spotify</h2>
       <p>Use your own Spotify account to unlock track search and artwork. This app does not ask you to create or enter a Client ID.</p>
       <div class="dialog-actions">
         <button type="button" class="button ghost" id="disconnectSpotify">Log out</button>
         <button type="button" class="button" id="connectSpotify">Log in with Spotify</button>
       </div>
-      <p class="status" id="spotifyStatus"></p>
+      <p class="status" id="spotifyStatus" role="status" aria-live="polite"></p>
     </form>
   </dialog>
 

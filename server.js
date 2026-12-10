@@ -2,6 +2,7 @@ require('dotenv').config();
 const express = require('express');
 const path = require('path');
 const crypto = require('crypto');
+const fs = require('fs');
 
 const app = express();
 const port = process.env.PORT || 3000;
@@ -22,6 +23,8 @@ function parseCookies(header) {
 app.use(express.json({ limit: '1mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 app.use(express.static(__dirname, { index: false, dotfiles: 'ignore' }));
+
+// API routes are registered before the SPA fallback below.
 
 app.get('/api/spotify/status', (req, res) => {
   res.json({ loggedIn: Boolean(parseCookies(req.headers.cookie)[spotifyCookieName]) });
@@ -117,7 +120,44 @@ app.post('/api/spotify/logout', (req, res) => {
   res.json({ loggedIn: false });
 });
 
-app.get('*splat', (_req, res) => {
+// Sort the active local catalogue by numeric ID on server start.
+const tracksPath = path.join(__dirname, 'public', 'data', 'triple-j-hottest-100-2026.json');
+try {
+  const tracks = JSON.parse(fs.readFileSync(tracksPath, 'utf8'));
+  tracks.sort((a, b) => {
+    const idA = Number.parseInt(a.id, 10);
+    const idB = Number.parseInt(b.id, 10);
+    if (Number.isFinite(idA) && Number.isFinite(idB)) return idA - idB;
+    return String(a.id).localeCompare(String(b.id), undefined, { numeric: true, sensitivity: 'base' });
+  });
+  fs.writeFileSync(tracksPath, `${JSON.stringify(tracks, null, 2)}\n`, 'utf8');
+  console.log(`Sorted ${tracks.length} tracks in triple-j-hottest-100-2026.json by ID`);
+} catch (error) {
+  console.error('Unable to sort triple-j-hottest-100-2026.json:', error.message);
+}
+
+const spotifyThumbnailCache = new Map();
+
+app.get('/api/spotify/thumbnail/:trackId', async (req, res) => {
+  const trackId = String(req.params.trackId || '').replace(/[^A-Za-z0-9]/g, '');
+  if (!trackId) return res.status(400).json({ error: 'Spotify track ID required' });
+  if (spotifyThumbnailCache.has(trackId)) return res.json(spotifyThumbnailCache.get(trackId));
+
+  try {
+    const oembedUrl = `https://open.spotify.com/oembed?url=${encodeURIComponent(`https://open.spotify.com/track/${trackId}`)}`;
+    const response = await fetch(oembedUrl);
+    if (!response.ok) return res.status(404).json({ error: 'Spotify thumbnail unavailable' });
+    const data = await response.json();
+    const result = { thumbnailUrl: data.thumbnail_url || '' };
+    spotifyThumbnailCache.set(trackId, result);
+    res.set('Cache-Control', 'public, max-age=86400');
+    res.json(result);
+  } catch (error) {
+    res.status(502).json({ error: 'Unable to fetch Spotify thumbnail', detail: error.message });
+  }
+});
+
+app.get(/^\/(?!api(?:\/|$)).*$/, (_req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 

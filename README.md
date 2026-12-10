@@ -2,8 +2,8 @@
 
 Modern merge-sort song ranking app with:
 
-- Live import of the ABC Hottest 100 track list
-- Direct ABC-provided Spotify track IDs
+- Locally stored Hottest 100 track catalogue
+- Direct Spotify track links with YouTube search fallback
 - Spotify account login for search and artwork
 - Undo and keyboard controls
 - Automatic browser saving and CSV export
@@ -46,7 +46,7 @@ npm start
 
 The `.env` file is excluded by `.gitignore`. Never commit or share `SPOTIFY_CLIENT_SECRET`; Base64, minification, and source obfuscation do not protect browser-visible or repository-committed secrets.
 
-Spotify track search requires a logged-in user. Spotify open-search links still work when unconnected.
+Spotify track search requires a logged-in user. Tracks without a Spotify match use YouTube search links when unconnected.
 
 ## Controls
 
@@ -55,11 +55,17 @@ Spotify track search requires a logged-in user. Spotify open-search links still 
 - `B`: mark both / tie
 - `U`: undo
 
-## Create an ABC shortlist
+## Create a local shortlist
 
-Open **Browse & create shortlist** to load tracks from all ABC artist browse pages (`a` through `z`, plus `#`). Search by song or artist, filter by starting letter or Australian artists, and select tracks for ranking.
+Open **Browse & create shortlist** to load the active category from `public/data/categories.json`. The Triple J Hottest 100 2026 catalogue is stored at `public/data/triple-j-hottest-100-2026.json`.
 
-The shortlist builder uses the ABC artist pages and de-duplicates tracks by ABC track ID. Spotify IDs from ABC are used directly; unconnected users still receive Spotify search/open links.
+Search by song or artist, filter by starting letter or Australian artists, then mark each song **Yes**, **No**, or **Maybe**. Outcome filters show All, Unreviewed, Yes, No, or Maybe. Only Yes songs are sent to the Ranker. Add future categories by registering another file in `categories.json` and adding that JSON catalogue under `public/data/`.
+
+Tracks include locally saved Spotify IDs where available. Logged-in Spotify search fills missing matches; tracks without a Spotify match link to a YouTube search for the song and artist.
+
+Each track in the local catalogue may include `spotifyId`, `youtubeId`, and `thumbnailUrl`. Tracks with `spotifyId` show an inline Spotify player in the shortlist. Tracks without `spotifyId` never get a Spotify embed; their YouTube button opens the saved video in a new tab when `youtubeId` is filled in, otherwise it opens YouTube search results in a new tab.
+
+For entries with no `spotifyId`, set `youtubeId` to either the 11-character video ID or a YouTube share/watch URL. The app extracts the video ID from links such as `https://youtu.be/AbCd1234xyz?si=...` and `https://www.youtube.com/watch?v=AbCd1234xyz` before embedding it.
 
 ## Saving
 
