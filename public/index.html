@@ -39,13 +39,21 @@
 
     <section class="shared-player" id="sharedPlayerPanel" aria-label="Spotify player" hidden>
       <div class="shared-player-heading">
-        <div>
+        <div class="shared-player-drag-handle" id="sharedPlayerDragHandle" tabindex="0" title="Drag to move the Spotify player" aria-label="Move Spotify player with pointer or arrow keys">
           <p class="eyebrow">Now playing</p>
           <p id="sharedPlayerTitle" aria-live="polite">Select a song to play</p>
         </div>
-        <button class="button ghost small-button" id="sharedPlayerClose" type="button">Close player</button>
+        <div class="shared-player-header-actions">
+          <button class="button ghost small-button" id="sharedPlayerNext" type="button" disabled>Next</button>
+          <button class="button ghost small-button" id="sharedPlayerClose" type="button">Close</button>
+        </div>
       </div>
       <div id="sharedSpotifyPlayerHost"><div id="sharedSpotifyPlayer"></div></div>
+      <div class="shared-player-outcomes" id="sharedPlayerOutcomes" role="group" aria-label="Set shortlist outcome for the current song">
+        <button class="outcome-button outcome-yes" type="button" data-player-outcome="yes" aria-pressed="false" disabled>Yes</button>
+        <button class="outcome-button outcome-no" type="button" data-player-outcome="no" aria-pressed="false" disabled>No</button>
+        <button class="outcome-button outcome-maybe" type="button" data-player-outcome="maybe" aria-pressed="false" disabled>Maybe</button>
+      </div>
       <p class="shared-player-status" id="sharedPlayerStatus" role="status" aria-live="polite"></p>
     </section>
 
@@ -120,6 +128,7 @@
         <div><p class="eyebrow">Final ranking</p><h2 id="resultsTitle" tabindex="-1">Your top songs</h2></div>
         <div class="results-actions"><button class="button ghost" id="restartBtn">Rank again</button><button class="button" id="exportBtn">Export CSV</button></div>
       </div>
+      <section class="ranking-stats" id="rankingStats" aria-label="Your shortlist stats"></section>
       <form class="spotify-playlist-form" id="spotifyPlaylistForm">
         <div class="playlist-form-heading">
           <div>

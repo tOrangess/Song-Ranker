@@ -18,7 +18,11 @@ let spotifyTopTracksLoaded = false;
 let spotifyIframeApiPromise;
 let spotifyControllerPromise;
 let spotifyController;
+let spotifyControllerReady = false;
+let spotifyLoadedUri = '';
 let currentSpotifyUri = '';
+let currentSpotifyRecord = null;
+let currentSpotifyQueue = [];
 const thumbnailPromises = new Map();
 let rankingRecords = [];
 let spotifyPlaylistCreating = false;
@@ -271,18 +275,15 @@ function createSpotifyController(uri) {
     api.createController($('sharedSpotifyPlayer'), { uri, width: '100%', height: 152 }, controller => {
       clearTimeout(timeout);
       spotifyController = controller;
+      spotifyLoadedUri = uri;
       controller.addListener('ready', () => {
-        if (!currentSpotifyUri) return;
-        if (currentSpotifyUri !== uri) controller.loadUri(currentSpotifyUri);
-        controller.play();
+        spotifyControllerReady = true;
+        if (currentSpotifyUri) playSpotifyUri(currentSpotifyUri);
       });
       controller.addListener('playback_started', () => {
         $('sharedPlayerStatus').textContent = 'Playback started.';
       });
-      if (currentSpotifyUri) {
-        controller.loadUri(currentSpotifyUri);
-        controller.play();
-      }
+      $('sharedPlayerStatus').textContent = 'Spotify player is loading. Playback may require pressing Play.';
       resolve(controller);
     });
   })).catch(error => {
@@ -292,37 +293,188 @@ function createSpotifyController(uri) {
   return spotifyControllerPromise;
 }
 
-async function playSharedSpotify(record, sourceButton) {
+function playSpotifyUri(uri) {
+  if (!spotifyController || !spotifyControllerReady) return;
+  if (spotifyLoadedUri !== uri) {
+    spotifyController.loadUri(uri);
+    spotifyLoadedUri = uri;
+  }
+  $('sharedPlayerStatus').textContent = 'If playback does not start automatically, press Play in the Spotify player.';
+  spotifyController.play();
+}
+
+function sameSpotifyTrack(left, right) {
+  if (!left || !right) return false;
+  if (left.id != null && right.id != null) return String(left.id) === String(right.id);
+  return Boolean(left.spotifyId && right.spotifyId && String(left.spotifyId) === String(right.spotifyId));
+}
+
+function currentPlayerQueueIndex() {
+  return currentSpotifyQueue.findIndex(record => sameSpotifyTrack(record, currentSpotifyRecord));
+}
+
+function nextSpotifyRecord() {
+  const index = currentPlayerQueueIndex();
+  return currentSpotifyQueue.slice(index + 1).find(record => record.spotifyId) || null;
+}
+
+function findCurrentLocalTrack() {
+  if (!currentSpotifyRecord) return null;
+  return localTracks.find(track => sameSpotifyTrack(track, currentSpotifyRecord) ||
+    Boolean(track.spotifyId && currentSpotifyRecord.spotifyId && String(track.spotifyId) === String(currentSpotifyRecord.spotifyId))) || null;
+}
+
+function updateSharedPlayerControls() {
+  const track = findCurrentLocalTrack();
+  const outcome = track && trackOutcomes.get(String(track.id));
+  $('sharedPlayerOutcomes').querySelectorAll('[data-player-outcome]').forEach(button => {
+    button.disabled = !track;
+    const active = button.dataset.playerOutcome === outcome;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-pressed', String(active));
+  });
+  $('sharedPlayerNext').disabled = !nextSpotifyRecord();
+}
+
+function setCurrentPlayerOutcome(outcome) {
+  const track = findCurrentLocalTrack();
+  if (!track || !['yes', 'no', 'maybe'].includes(outcome)) return;
+  const previous = trackOutcomes.get(String(track.id));
+  if (previous !== outcome) {
+    trackOutcomes.set(String(track.id), outcome);
+    const selectionChanged = (previous === 'yes') !== (outcome === 'yes');
+    if (selectionChanged && $('resultsView').hidden) resetRankingWhenSelectionChanges(true);
+    if ($('shortlistList') && localTracks.length) renderShortlist(false);
+    persistPreferences();
+    updateSharedPlayerControls();
+  }
+
+  const next = nextSpotifyRecord();
+  if (next) {
+    const queue = currentSpotifyQueue;
+    playSharedSpotify(next, null, queue);
+    $('sharedPlayerStatus').textContent = `${track.title} marked ${outcome}. Loading next song…`;
+  } else {
+    $('sharedPlayerStatus').textContent = `${track.title} marked ${outcome}. You've reached the end of this list.`;
+  }
+}
+
+function playNextSpotifyTrack() {
+  const next = nextSpotifyRecord();
+  if (next) playSharedSpotify(next, null, currentSpotifyQueue);
+  else $('sharedPlayerStatus').textContent = "You've reached the end of this list.";
+}
+
+function setSharedPlayerPosition(left, top) {
+  const panel = $('sharedPlayerPanel');
+  const maxLeft = Math.max(0, window.innerWidth - panel.offsetWidth);
+  const maxTop = Math.max(0, window.innerHeight - panel.offsetHeight);
+  panel.style.left = `${Math.max(0, Math.min(maxLeft, left))}px`;
+  panel.style.top = `${Math.max(0, Math.min(maxTop, top))}px`;
+  panel.style.right = 'auto';
+  panel.style.bottom = 'auto';
+  panel.style.transform = 'none';
+  panel.dataset.moved = 'true';
+}
+
+function restoreSharedPlayerPosition() {
+  try {
+    const position = JSON.parse(localStorage.getItem('song_ranker_player_position') || 'null');
+    if (Number.isFinite(position?.left) && Number.isFinite(position?.top)) {
+      setSharedPlayerPosition(position.left, position.top);
+    }
+  } catch { }
+}
+
+function bindSharedPlayerDrag() {
+  const panel = $('sharedPlayerPanel');
+  const handle = $('sharedPlayerDragHandle');
+  let drag = null;
+
+  const savePosition = () => {
+    const rect = panel.getBoundingClientRect();
+    localStorage.setItem('song_ranker_player_position', JSON.stringify({ left: rect.left, top: rect.top }));
+  };
+
+  handle.addEventListener('pointerdown', event => {
+    if (event.button !== 0) return;
+    const rect = panel.getBoundingClientRect();
+    setSharedPlayerPosition(rect.left, rect.top);
+    drag = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, left: rect.left, top: rect.top };
+    handle.setPointerCapture(event.pointerId);
+    panel.classList.add('is-dragging');
+    event.preventDefault();
+  });
+
+  handle.addEventListener('pointermove', event => {
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    setSharedPlayerPosition(drag.left + event.clientX - drag.x, drag.top + event.clientY - drag.y);
+  });
+
+  const finishDrag = event => {
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    drag = null;
+    panel.classList.remove('is-dragging');
+    savePosition();
+  };
+  handle.addEventListener('pointerup', finishDrag);
+  handle.addEventListener('pointercancel', finishDrag);
+
+  handle.addEventListener('keydown', event => {
+    const directions = { ArrowLeft: [-20, 0], ArrowRight: [20, 0], ArrowUp: [0, -20], ArrowDown: [0, 20] };
+    const direction = directions[event.key];
+    if (!direction || panel.hidden) return;
+    event.preventDefault();
+    const rect = panel.getBoundingClientRect();
+    setSharedPlayerPosition(rect.left + direction[0], rect.top + direction[1]);
+    savePosition();
+  });
+
+  window.addEventListener('resize', () => {
+    if (!panel.hidden && panel.dataset.moved === 'true') {
+      const rect = panel.getBoundingClientRect();
+      setSharedPlayerPosition(rect.left, rect.top);
+      savePosition();
+    }
+  });
+}
+
+async function playSharedSpotify(record, sourceButton, queue = [record]) {
   if (!record?.spotifyId) return;
   const uri = `spotify:track:${record.spotifyId}`;
   currentSpotifyUri = uri;
+  currentSpotifyRecord = record;
+  currentSpotifyQueue = Array.isArray(queue) ? queue : [record];
   $('sharedPlayerPanel').hidden = false;
+  restoreSharedPlayerPosition();
   $('sharedPlayerTitle').textContent = `${record.title} — ${record.artist}`;
   $('sharedPlayerStatus').textContent = 'Loading Spotify player…';
+  updateSharedPlayerControls();
   document.querySelectorAll('.track-listen-button, .result-link[data-result-index]').forEach(button => {
     button.setAttribute('aria-pressed', String(button === sourceButton));
   });
-  $('sharedPlayerPanel').scrollIntoView({ block: 'start', behavior: 'smooth' });
 
   try {
     if (spotifyController) {
-      spotifyController.loadUri(uri);
-      spotifyController.play();
+      playSpotifyUri(uri);
     } else {
       await createSpotifyController(uri);
     }
-    $('sharedPlayerStatus').textContent = 'If playback does not start automatically, press Play in the Spotify player.';
+    $('sharedSpotifyPlayerHost').querySelector('.shared-player-fallback')?.remove();
   } catch (error) {
     $('sharedPlayerStatus').textContent = `${error.message}. Use the Spotify controls below to start playback.`;
     const host = $('sharedSpotifyPlayerHost');
-    host.querySelector('.shared-player-fallback')?.remove();
-    const iframe = document.createElement('iframe');
-    iframe.className = 'shared-player-fallback';
-    iframe.src = `https://open.spotify.com/embed/track/${encodeURIComponent(record.spotifyId)}?utm_source=generator&theme=0&autoplay=true`;
-    iframe.title = `Spotify player for ${record.title} by ${record.artist}`;
-    iframe.allow = 'autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture';
-    iframe.loading = 'eager';
-    host.append(iframe);
+    const fallbackSrc = `https://open.spotify.com/embed/track/${encodeURIComponent(record.spotifyId)}?utm_source=generator&theme=0&autoplay=true`;
+    let iframe = host.querySelector('.shared-player-fallback');
+    if (!iframe) {
+      iframe = document.createElement('iframe');
+      iframe.className = 'shared-player-fallback';
+      iframe.title = `Spotify player for ${record.title} by ${record.artist}`;
+      iframe.allow = 'autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture';
+      iframe.loading = 'eager';
+      host.append(iframe);
+    }
+    if (iframe.src !== fallbackSrc) iframe.src = fallbackSrc;
   }
 }
 
@@ -330,7 +482,10 @@ function closeSharedSpotifyPlayer() {
   spotifyController?.pause();
   $('sharedSpotifyPlayerHost').querySelector('.shared-player-fallback')?.remove();
   currentSpotifyUri = '';
+  currentSpotifyRecord = null;
+  currentSpotifyQueue = [];
   $('sharedPlayerPanel').hidden = true;
+  updateSharedPlayerControls();
   document.querySelectorAll('.track-listen-button, .result-link[data-result-index]').forEach(button => button.setAttribute('aria-pressed', 'false'));
 }
 
@@ -410,7 +565,41 @@ async function enrichSpotifyCard(record, card, button, choiceButton) {
 function handleRankerMediaClick(event, button, record) {
   if (button.dataset.mode !== 'spotify') return;
   event.preventDefault();
-  playSharedSpotify(record, null);
+  playSharedSpotify(record, null, songRecords);
+}
+
+function renderRankingStats(rows) {
+  const artistCounts = new Map();
+  const tieCounts = new Map();
+  rows.forEach(({ rank, record }) => {
+    const artist = String(record.artist || 'Unknown artist').trim() || 'Unknown artist';
+    artistCounts.set(artist, (artistCounts.get(artist) || 0) + 1);
+    tieCounts.set(rank, (tieCounts.get(rank) || 0) + 1);
+  });
+
+  const topArtist = [...artistCounts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
+  const topTenRows = rows.filter(row => row.rank <= 10);
+  const topTenArtists = new Set(topTenRows.map(({ record }) => String(record.artist || 'Unknown artist').trim() || 'Unknown artist'));
+  const australianCount = rows.filter(({ record }) => record.australian).length;
+  const topTenAustralianCount = topTenRows.filter(({ record }) => record.australian).length;
+  const tieGroups = [...tieCounts.values()].filter(count => count > 1).length;
+  const tiedSongs = [...tieCounts.values()].filter(count => count > 1).reduce((total, count) => total + count, 0);
+  const australianPercent = rows.length ? Math.round(australianCount * 100 / rows.length) : 0;
+  const stats = [
+    ['Songs ranked', rows.length, 'in your final list'],
+    ['Artist variety', artistCounts.size, 'unique artist entries'],
+    ['Australian songs', `${australianPercent}%`, `${australianCount} overall · ${topTenAustralianCount} in your top 10`],
+    ['Top 10 artists', topTenArtists.size, `${topTenRows.length} songs at ranks 1–10`],
+    ['Most represented', topArtist?.[0] || 'None', `${topArtist?.[1] || 0} ranked songs`],
+    ['Tie groups', tieGroups, tieGroups ? `${tiedSongs} songs share ranks` : 'No tied ranks']
+  ];
+
+  $('rankingStats').innerHTML = stats.map(([label, value, detail]) => `
+    <article class="ranking-stat">
+      <span>${escapeHtml(label)}</span>
+      <strong>${escapeHtml(value)}</strong>
+      <small>${escapeHtml(detail)}</small>
+    </article>`).join('');
 }
 
 function showResult() {
@@ -430,6 +619,7 @@ function showResult() {
     }
   }
 
+  renderRankingStats(rows);
   $('resultsList').innerHTML = rows.map((row, index) => {
     const record = row.record;
     const url = getTrackUrl(record);
@@ -793,7 +983,7 @@ function updateRankerStartState() {
   $('rankerStartBtn').textContent = count >= 2 ? `Start battles with ${count} songs` : 'Choose songs on Shortlist';
 }
 
-function resetActiveRanking() {
+function resetActiveRanking(closePlayer = true) {
   namMember = [];
   songRecords = [];
   lstMember = []; parent = []; equal = []; rec = []; undoStack = [];
@@ -803,16 +993,16 @@ function resetActiveRanking() {
   $('rankingView').hidden = true;
   $('resultsView').hidden = true;
   $('undoBtn').disabled = true;
-  closeSharedSpotifyPlayer();
+  if (closePlayer) closeSharedSpotifyPlayer();
   persistPreferences();
 }
 
-function resetRankingWhenSelectionChanges() {
+function resetRankingWhenSelectionChanges(preservePlayer = false) {
   if (!songRecords.length) return;
   const currentIds = songRecords.map(track => String(track.id));
   const selectedIds = getSelectedTracks().map(track => String(track.id));
   if (currentIds.length !== selectedIds.length || currentIds.some((id, index) => id !== selectedIds[index])) {
-    resetActiveRanking();
+    resetActiveRanking(!preservePlayer);
   }
 }
 
@@ -1030,7 +1220,7 @@ $('resultsList').addEventListener('click', event => {
   const button = event.target.closest('.result-link[data-result-index]');
   if (!button) return;
   const record = recordForIndex(lstMember[0][Number(button.dataset.resultIndex)]);
-  playSharedSpotify(record, button);
+  playSharedSpotify(record, button, rankingRecords);
 });
 $('leftCard').addEventListener('click', event => { if (!event.target.closest('.cover') && finishFlag === 0) sortList(-1); });
 $('rightCard').addEventListener('click', event => { if (!event.target.closest('.cover') && finishFlag === 0) sortList(1); });
@@ -1038,7 +1228,13 @@ $('likeBothBtn').addEventListener('click', () => { if (finishFlag === 0) sortLis
 $('noOpinionBtn').addEventListener('click', () => { if (finishFlag === 0) sortList(0); });
 $('leftSpotify').addEventListener('click', event => handleRankerMediaClick(event, event.currentTarget, recordForIndex(lstMember[cmp1][head1])));
 $('rightSpotify').addEventListener('click', event => handleRankerMediaClick(event, event.currentTarget, recordForIndex(lstMember[cmp2][head2])));
+$('sharedPlayerNext').addEventListener('click', playNextSpotifyTrack);
+$('sharedPlayerOutcomes').addEventListener('click', event => {
+  const button = event.target.closest('[data-player-outcome]');
+  if (button && !button.disabled) setCurrentPlayerOutcome(button.dataset.playerOutcome);
+});
 $('sharedPlayerClose').addEventListener('click', closeSharedSpotifyPlayer);
+bindSharedPlayerDrag();
 
 window.addEventListener('keydown', event => {
   if ($('rankerView').hidden || event.target?.closest?.('input,textarea,select,button,a,[contenteditable="true"]')) return;
@@ -1089,7 +1285,7 @@ function handleShortlistPlaybackClick(event) {
   const listenButton = event.target.closest('.track-listen-button');
   if (listenButton) {
     const record = localTracks.find(track => track.id === listenButton.dataset.trackId);
-    if (record) playSharedSpotify(record, listenButton);
+    if (record) playSharedSpotify(record, listenButton, filteredTracks());
     return;
   }
 
