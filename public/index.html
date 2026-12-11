@@ -55,6 +55,14 @@
         <button class="outcome-button outcome-maybe" type="button" data-player-outcome="maybe" aria-pressed="false" disabled>Maybe</button>
       </div>
       <p class="shared-player-status" id="sharedPlayerStatus" role="status" aria-live="polite"></p>
+      <button class="player-resize-handle resize-n" type="button" data-resize="n" aria-label="Resize player from top edge" title="Drag to resize"></button>
+      <button class="player-resize-handle resize-ne" type="button" data-resize="ne" aria-label="Resize player from top-right corner" title="Drag to resize"></button>
+      <button class="player-resize-handle resize-e" type="button" data-resize="e" aria-label="Resize player from right edge" title="Drag to resize"></button>
+      <button class="player-resize-handle resize-se" type="button" data-resize="se" aria-label="Resize player from bottom-right corner" title="Drag to resize"></button>
+      <button class="player-resize-handle resize-s" type="button" data-resize="s" aria-label="Resize player from bottom edge" title="Drag to resize"></button>
+      <button class="player-resize-handle resize-sw" type="button" data-resize="sw" aria-label="Resize player from bottom-left corner" title="Drag to resize"></button>
+      <button class="player-resize-handle resize-w" type="button" data-resize="w" aria-label="Resize player from left edge" title="Drag to resize"></button>
+      <button class="player-resize-handle resize-nw" type="button" data-resize="nw" aria-label="Resize player from top-left corner" title="Drag to resize"></button>
     </section>
 
     <nav class="app-tabs" role="tablist" aria-label="Shortlist and ranking views">
@@ -179,11 +187,11 @@
       <div class="artist-filter" id="artistFilter" role="group" aria-label="Filter by artist name"></div>
 
       <div class="outcome-filter" id="outcomeFilter" role="group" aria-label="Filter by shortlist outcome">
-        <button type="button" class="outcome-filter-button active" data-outcome-filter="all" aria-pressed="true">All <span id="outcomeCount-all">0</span></button>
-        <button type="button" class="outcome-filter-button" data-outcome-filter="unreviewed" aria-pressed="false">Unreviewed <span id="outcomeCount-unreviewed">0</span></button>
+        <button type="button" class="outcome-filter-button active" data-outcome-filter="unreviewed" aria-pressed="true">Unreviewed <span id="outcomeCount-unreviewed">0</span></button>
         <button type="button" class="outcome-filter-button" data-outcome-filter="yes" aria-pressed="false">Yes <span id="outcomeCount-yes">0</span></button>
         <button type="button" class="outcome-filter-button" data-outcome-filter="no" aria-pressed="false">No <span id="outcomeCount-no">0</span></button>
         <button type="button" class="outcome-filter-button" data-outcome-filter="maybe" aria-pressed="false">Maybe <span id="outcomeCount-maybe">0</span></button>
+        <button type="button" class="outcome-filter-button" data-outcome-filter="all" aria-pressed="false">All <span id="outcomeCount-all">0</span></button>
       </div>
       </div>
       </div>

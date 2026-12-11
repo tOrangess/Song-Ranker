@@ -11,7 +11,7 @@ const SHORTLIST_PAGE_SIZE = 100;
 let shortlistVisibleLimit = SHORTLIST_PAGE_SIZE;
 let spotifyLoggedIn = false;
 let shortlistLetter = '';
-let outcomeFilter = 'all';
+let outcomeFilter = 'unreviewed';
 let popularMarketTracks = [];
 let spotifyTopTrackIds = new Set();
 let spotifyTopTracksLoaded = false;
@@ -377,9 +377,54 @@ function setSharedPlayerPosition(left, top) {
   panel.dataset.moved = 'true';
 }
 
+function setSharedPlayerSize(width, height) {
+  const panel = $('sharedPlayerPanel');
+  const maxWidth = Math.max(180, window.innerWidth - 16);
+  const maxHeight = Math.max(180, window.innerHeight - 16);
+  const minWidth = Math.min(320, maxWidth);
+  const minHeight = Math.min(280, maxHeight);
+  panel.style.width = `${Math.max(minWidth, Math.min(maxWidth, width))}px`;
+  panel.style.height = `${Math.max(minHeight, Math.min(maxHeight, height))}px`;
+  panel.dataset.resized = 'true';
+  document.querySelector('.app-shell')?.style.setProperty('--shared-player-scroll-space', `${Math.max(350, panel.offsetHeight + 24)}px`);
+}
+
+function resizeSharedPlayer(edge, start, deltaX, deltaY) {
+  const panel = $('sharedPlayerPanel');
+  const west = edge.includes('w');
+  const east = edge.includes('e');
+  const north = edge.includes('n');
+  const south = edge.includes('s');
+  const minWidth = Math.min(320, Math.max(180, window.innerWidth - 16));
+  const minHeight = Math.min(280, Math.max(180, window.innerHeight - 16));
+  let left = start.left;
+  let top = start.top;
+  let width = start.width;
+  let height = start.height;
+
+  if (west) {
+    width = Math.max(minWidth, Math.min(start.width - deltaX, start.left + start.width - 8));
+    left = start.left + start.width - width;
+  } else if (east) {
+    width = Math.max(minWidth, Math.min(start.width + deltaX, window.innerWidth - start.left - 8));
+  }
+  if (north) {
+    height = Math.max(minHeight, Math.min(start.height - deltaY, start.top + start.height - 8));
+    top = start.top + start.height - height;
+  } else if (south) {
+    height = Math.max(minHeight, Math.min(start.height + deltaY, window.innerHeight - start.top - 8));
+  }
+
+  setSharedPlayerSize(width, height);
+  setSharedPlayerPosition(left, top);
+}
+
 function restoreSharedPlayerPosition() {
   try {
     const position = JSON.parse(localStorage.getItem('song_ranker_player_position') || 'null');
+    if (Number.isFinite(position?.width) && Number.isFinite(position?.height)) {
+      setSharedPlayerSize(position.width, position.height);
+    }
     if (Number.isFinite(position?.left) && Number.isFinite(position?.top)) {
       setSharedPlayerPosition(position.left, position.top);
     }
@@ -393,7 +438,7 @@ function bindSharedPlayerDrag() {
 
   const savePosition = () => {
     const rect = panel.getBoundingClientRect();
-    localStorage.setItem('song_ranker_player_position', JSON.stringify({ left: rect.left, top: rect.top }));
+    localStorage.setItem('song_ranker_player_position', JSON.stringify({ left: rect.left, top: rect.top, width: rect.width, height: rect.height }));
   };
 
   handle.addEventListener('pointerdown', event => {
@@ -420,6 +465,43 @@ function bindSharedPlayerDrag() {
   handle.addEventListener('pointerup', finishDrag);
   handle.addEventListener('pointercancel', finishDrag);
 
+  panel.querySelectorAll('.player-resize-handle').forEach(resizeHandle => {
+    let resize = null;
+    resizeHandle.addEventListener('pointerdown', event => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const rect = panel.getBoundingClientRect();
+      setSharedPlayerPosition(rect.left, rect.top);
+      resize = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, edge: resizeHandle.dataset.resize, left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+      resizeHandle.setPointerCapture(event.pointerId);
+      panel.classList.add('is-resizing');
+    });
+    resizeHandle.addEventListener('pointermove', event => {
+      if (!resize || resize.pointerId !== event.pointerId) return;
+      resizeSharedPlayer(resize.edge, resize, event.clientX - resize.x, event.clientY - resize.y);
+    });
+    const finishResize = event => {
+      if (!resize || resize.pointerId !== event.pointerId) return;
+      resize = null;
+      panel.classList.remove('is-resizing');
+      savePosition();
+    };
+    resizeHandle.addEventListener('pointerup', finishResize);
+    resizeHandle.addEventListener('pointercancel', finishResize);
+    resizeHandle.addEventListener('keydown', event => {
+      const horizontal = resizeHandle.dataset.resize.includes('e') || resizeHandle.dataset.resize.includes('w');
+      const vertical = resizeHandle.dataset.resize.includes('n') || resizeHandle.dataset.resize.includes('s');
+      const deltaX = horizontal ? (event.key === 'ArrowRight' ? 20 : event.key === 'ArrowLeft' ? -20 : 0) : 0;
+      const deltaY = vertical ? (event.key === 'ArrowDown' ? 20 : event.key === 'ArrowUp' ? -20 : 0) : 0;
+      if (!deltaX && !deltaY) return;
+      event.preventDefault();
+      const rect = panel.getBoundingClientRect();
+      resizeSharedPlayer(resizeHandle.dataset.resize, { left: rect.left, top: rect.top, width: rect.width, height: rect.height }, deltaX, deltaY);
+      savePosition();
+    });
+  });
+
   handle.addEventListener('keydown', event => {
     const directions = { ArrowLeft: [-20, 0], ArrowRight: [20, 0], ArrowUp: [0, -20], ArrowDown: [0, 20] };
     const direction = directions[event.key];
@@ -431,8 +513,12 @@ function bindSharedPlayerDrag() {
   });
 
   window.addEventListener('resize', () => {
-    if (!panel.hidden && panel.dataset.moved === 'true') {
-      const rect = panel.getBoundingClientRect();
+    if (!panel.hidden && (panel.dataset.moved === 'true' || panel.dataset.resized === 'true')) {
+      let rect = panel.getBoundingClientRect();
+      if (panel.dataset.resized === 'true') {
+        setSharedPlayerSize(rect.width, rect.height);
+        rect = panel.getBoundingClientRect();
+      }
       setSharedPlayerPosition(rect.left, rect.top);
       savePosition();
     }
