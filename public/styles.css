@@ -121,3 +121,11 @@ dialog{width:min(520px,calc(100% - 32px));border:1px solid var(--line);border-ra
 .filter-label-copy>span{font-size:13px}
 .filter-label-copy small{color:var(--muted);font-size:10px;font-weight:600;line-height:1.2;white-space:normal}
 .ranking-help{text-align:center;color:var(--muted);font-size:12px;margin:0 0 12px}
+.shortlist-filter-area{background:var(--bg)}
+.shortlist-filter-area>.shortlist-tools{position:static;top:auto;z-index:auto;background:var(--bg)}
+.filter-collapse-toggle{width:40px;height:40px;flex:0 0 40px;display:grid;place-items:center;padding:0;border-radius:10px;color:var(--muted)}
+.filter-collapse-toggle svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .18s ease}
+.filter-collapse-toggle[aria-expanded="false"] svg{transform:rotate(180deg)}
+.shortlist-pagination{display:flex;align-items:center;justify-content:center;gap:12px;padding:20px 8px;color:var(--muted);font-size:13px}
+.shortlist-pagination .button{min-height:44px}
+@media(max-width:460px){.shortlist-pagination{flex-direction:column;gap:8px}.shortlist-pagination .button{width:100%}}

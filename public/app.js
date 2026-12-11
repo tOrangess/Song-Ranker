@@ -7,6 +7,8 @@ let undoStack = [];
 const spotifyCache = new Map();
 let localTracks = [];
 let trackOutcomes = new Map();
+const SHORTLIST_PAGE_SIZE = 100;
+let shortlistVisibleLimit = SHORTLIST_PAGE_SIZE;
 let spotifyLoggedIn = false;
 let shortlistLetter = '';
 let outcomeFilter = 'all';
@@ -434,7 +436,7 @@ function showResult() {
     const mediaControl = record.spotifyId
       ? `<button class="result-link" type="button" data-result-index="${index}" aria-controls="sharedSpotifyPlayer" aria-pressed="false" title="Play on Spotify" aria-label="Play ${escapeHtml(record.title)} by ${escapeHtml(record.artist)} on Spotify">♪</button>`
       : `<a class="result-link" href="${url}" target="_blank" rel="noopener noreferrer" title="Open on YouTube in a new tab" aria-label="Find ${escapeHtml(record.title)} by ${escapeHtml(record.artist)} on YouTube in a new tab">♪</a>`;
-    return `<article class="result-row"><div class="result-rank">${row.rank}</div><img class="result-art" alt="" loading="lazy"><div><div class="result-name">${escapeHtml(record.title)}</div><div class="result-artist">${escapeHtml(record.artist)}</div></div>${mediaControl}</article>`;
+    return `<article class="result-row" data-result-index="${index}"><div class="result-rank">${row.rank}</div><img class="result-art" alt="" loading="lazy"><div><div class="result-name">${escapeHtml(record.title)}</div><div class="result-artist">${escapeHtml(record.artist)}</div></div>${mediaControl}</article>`;
   }).join('');
   loadResultArtwork();
   updateSpotifyPlaylistForm();
@@ -552,9 +554,23 @@ async function loadLocalTracks() {
   }
 }
 
+function setShortlistFiltersCollapsed(collapsed) {
+  const filters = $('shortlistFilters');
+  const button = $('toggleShortlistFilters');
+  filters.hidden = collapsed;
+  button.setAttribute('aria-expanded', String(!collapsed));
+  button.setAttribute('aria-label', `${collapsed ? 'Show' : 'Hide'} shortlist filters`);
+  button.title = `${collapsed ? 'Show' : 'Hide'} shortlist filters`;
+  localStorage.setItem('song_ranker_shortlist_filters_collapsed', String(collapsed));
+}
+
 function bindShortlistControls() {
   if (!$('shortlistSearch') || $('shortlistSearch').dataset.bound) return;
   $('shortlistSearch').dataset.bound = 'true';
+  setShortlistFiltersCollapsed(localStorage.getItem('song_ranker_shortlist_filters_collapsed') === 'true');
+  $('toggleShortlistFilters').addEventListener('click', () => {
+    setShortlistFiltersCollapsed($('toggleShortlistFilters').getAttribute('aria-expanded') === 'true');
+  });
   $('shortlistSearch').addEventListener('input', renderShortlist);
   $('australianOnly').addEventListener('change', renderShortlist);
   $('popularOnly').addEventListener('change', renderShortlist);
@@ -581,12 +597,12 @@ function bindShortlistControls() {
     renderShortlist();
   });
   $('clearShortlist').addEventListener('click', () => {
-    trackOutcomes.clear(); resetRankingWhenSelectionChanges(); renderShortlist(); persistPreferences();
+    trackOutcomes.clear(); resetRankingWhenSelectionChanges(); renderShortlist(false); persistPreferences();
   });
   $('selectFiltered').addEventListener('click', () => {
     filteredTracks().forEach(track => trackOutcomes.set(String(track.id), 'yes'));
     resetRankingWhenSelectionChanges();
-    renderShortlist(); persistPreferences();
+    renderShortlist(false); persistPreferences();
   });
   $('startShortlist').addEventListener('click', startShortlistRanking);
   $('shortlistList').addEventListener('click', handleShortlistPlaybackClick);
@@ -665,8 +681,10 @@ function filteredTracks(ignoreOutcomeFilter = false) {
   );
 }
 
-function renderShortlist() {
+function renderShortlist(resetVisibleLimit = true) {
+  if (resetVisibleLimit) shortlistVisibleLimit = SHORTLIST_PAGE_SIZE;
   const tracks = filteredTracks();
+  const visibleTracks = tracks.slice(0, shortlistVisibleLimit);
   $('filteredCount').textContent = `${tracks.length} track${tracks.length === 1 ? '' : 's'}`;
   updateOutcomeCounts();
 
@@ -676,8 +694,13 @@ function renderShortlist() {
     return;
   }
 
-  const grouped = new Map();
+  const artistTotals = new Map();
   tracks.forEach(track => {
+    const artist = track.artist || 'Unknown artist';
+    artistTotals.set(artist, (artistTotals.get(artist) || 0) + 1);
+  });
+  const grouped = new Map();
+  visibleTracks.forEach(track => {
     const artist = track.artist || 'Unknown artist';
     if (!grouped.has(artist)) grouped.set(artist, []);
     grouped.get(artist).push(track);
@@ -686,11 +709,16 @@ function renderShortlist() {
     artistTracks.sort((a, b) => String(a.title).localeCompare(String(b.title), undefined, { sensitivity: 'base', numeric: true }));
   }
 
-  $('shortlistList').innerHTML = [...grouped.entries()].map(([artist, artistTracks]) => `
+  $('shortlistList').innerHTML = [...grouped.entries()].map(([artist, artistTracks]) => {
+    const totalForArtist = artistTotals.get(artist);
+    const artistCount = artistTracks.length === totalForArtist
+      ? `${totalForArtist} track${totalForArtist === 1 ? '' : 's'}`
+      : `Showing ${artistTracks.length} of ${totalForArtist} tracks`;
+    return `
     <section class="artist-group">
       <header class="artist-group-header">
         <div><h3>${escapeHtml(artist)}</h3></div>
-        <span>${artistTracks.length} track${artistTracks.length === 1 ? '' : 's'}</span>
+        <span>${artistCount}</span>
       </header>
       <div class="artist-tracks">
         ${artistTracks.map(track => `
@@ -709,7 +737,26 @@ function renderShortlist() {
             </div>
           </div>`).join('')}
       </div>
-    </section>`).join('');
+    </section>`;
+  }).join('') + `
+    <div class="shortlist-pagination" aria-live="polite">
+      <span>Showing ${visibleTracks.length} of ${tracks.length} tracks</span>
+      ${visibleTracks.length < tracks.length ? `<button class="button ghost" id="loadMoreShortlist" type="button">Load ${Math.min(SHORTLIST_PAGE_SIZE, tracks.length - visibleTracks.length)} more</button>` : ''}
+    </div>`;
+
+  $('loadMoreShortlist')?.addEventListener('click', () => {
+    const nextTrackId = tracks[shortlistVisibleLimit]?.id;
+    shortlistVisibleLimit = Math.min(shortlistVisibleLimit + SHORTLIST_PAGE_SIZE, tracks.length);
+    renderShortlist(false);
+    const loadMoreButton = $('loadMoreShortlist');
+    if (loadMoreButton) {
+      loadMoreButton.focus();
+    } else {
+      const nextRow = [...document.querySelectorAll('.shortlist-track[data-track-id]')]
+        .find(row => row.dataset.trackId === String(nextTrackId));
+      nextRow?.querySelector('.outcome-button')?.focus();
+    }
+  });
 
   window.observeShortlistThumbnails?.();
 }
@@ -836,7 +883,8 @@ async function updateSpotifyStatus() {
     $('spotifyProfile').hidden = !spotifyLoggedIn;
     const topTracksFilter = $('spotifyTopTracksOnly');
     if (topTracksFilter) topTracksFilter.disabled = !spotifyLoggedIn;
-    $('spotifyTopTracksHelp').textContent = spotifyLoggedIn
+    const topTracksHelp = $('spotifyTopTracksHelp');
+    if (topTracksHelp) topTracksHelp.textContent = spotifyLoggedIn
       ? 'Based on approx. one year of listening'
       : 'Log in to use your one-year listening history';
     if (!spotifyLoggedIn) {
@@ -870,7 +918,8 @@ async function updateSpotifyStatus() {
       topTracksFilter.disabled = true;
       topTracksFilter.checked = false;
     }
-    $('spotifyTopTracksHelp').textContent = 'Log in to use your one-year listening history';
+    const topTracksHelp = $('spotifyTopTracksHelp');
+    if (topTracksHelp) topTracksHelp.textContent = 'Log in to use your one-year listening history';
     updateSpotifyPlaylistForm();
   }
 }
@@ -1028,7 +1077,7 @@ function handleShortlistPlaybackClick(event) {
     const outcome = outcomeButton.dataset.outcome;
     trackOutcomes.set(String(trackId), outcomeButton.dataset.outcome);
     resetRankingWhenSelectionChanges();
-    renderShortlist();
+    renderShortlist(false);
     persistPreferences();
     const updatedChoice = [...document.querySelectorAll('.shortlist-track[data-track-id]')]
       .find(row => row.dataset.trackId === trackId)

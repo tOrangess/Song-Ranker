@@ -150,11 +150,13 @@
           <p id="shortlistStatus" role="status" aria-live="polite" aria-atomic="true">Load the local track catalogue to begin.</p>
         </div>
         <div class="shortlist-header-actions">
+          <button class="icon-button filter-collapse-toggle" id="toggleShortlistFilters" type="button" aria-controls="shortlistFilters" aria-expanded="true" aria-label="Hide shortlist filters" title="Hide shortlist filters"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 14 6-6 6 6" /></svg></button>
           <span class="selection-pill" role="status" aria-live="polite" aria-atomic="true"><strong id="shortlistCount">0</strong> Yes to rank</span>
           <button class="button" id="startShortlist" disabled>Rank 0 Yes songs</button>
         </div>
       </header>
 
+      <div class="shortlist-filter-area" id="shortlistFilters">
       <div class="shortlist-tools">
         <label class="shortlist-search">
           <span class="search-icon">⌕</span>
@@ -173,6 +175,7 @@
         <button type="button" class="outcome-filter-button" data-outcome-filter="yes" aria-pressed="false">Yes <span id="outcomeCount-yes">0</span></button>
         <button type="button" class="outcome-filter-button" data-outcome-filter="no" aria-pressed="false">No <span id="outcomeCount-no">0</span></button>
         <button type="button" class="outcome-filter-button" data-outcome-filter="maybe" aria-pressed="false">Maybe <span id="outcomeCount-maybe">0</span></button>
+      </div>
       </div>
       </div>
 
