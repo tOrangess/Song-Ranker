@@ -62,7 +62,7 @@ app.get('/api/spotify/login', (req, res) => {
   res.setHeader('Set-Cookie', `spotify_oauth_state=${state}; Path=/; HttpOnly; SameSite=Lax; Max-Age=600`);
   const redirectUri = getSpotifyRedirectUri(req);
   const params = new URLSearchParams({
-    response_type: 'code', client_id: clientId, scope: 'user-read-private',
+    response_type: 'code', client_id: clientId, scope: 'user-read-private user-top-read',
     redirect_uri: redirectUri, state
   });
   res.redirect(`https://accounts.spotify.com/authorize?${params}`);
@@ -136,6 +136,30 @@ app.get('/api/spotify/search', async (req, res) => {
   const data = await response.json();
   if (!response.ok) return res.status(response.status).json(data);
   res.json(data);
+});
+
+app.get('/api/spotify/top-tracks', async (req, res) => {
+  const session = await getSpotifySession(req, res);
+  if (!session) return res.status(401).json({ error: 'Spotify login required' });
+
+  try {
+    const params = new URLSearchParams({ time_range: 'long_term', limit: '50' });
+    const response = await fetch(`https://api.spotify.com/v1/me/top/tracks?${params}`, {
+      headers: { Authorization: `Bearer ${session.accessToken}` }
+    });
+    if (!response.ok) {
+      const error = response.status === 403
+        ? 'Spotify needs permission to read your top tracks. Log out and back in to grant access.'
+        : 'Spotify could not load your top tracks.';
+      return res.status(response.status).json({ error });
+    }
+
+    const data = await response.json();
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ trackIds: (data.items || []).map(track => track.id).filter(Boolean) });
+  } catch {
+    res.status(502).json({ error: 'Unable to load top tracks from Spotify.' });
+  }
 });
 
 app.post('/api/spotify/logout', (req, res) => {

@@ -11,6 +11,8 @@ let spotifyLoggedIn = false;
 let shortlistLetter = '';
 let outcomeFilter = 'all';
 let popularMarketTracks = [];
+let spotifyTopTrackIds = new Set();
+let spotifyTopTracksLoaded = false;
 let spotifyIframeApiPromise;
 let spotifyControllerPromise;
 let spotifyController;
@@ -552,6 +554,28 @@ function bindShortlistControls() {
   $('shortlistSearch').addEventListener('input', renderShortlist);
   $('australianOnly').addEventListener('change', renderShortlist);
   $('popularOnly').addEventListener('change', renderShortlist);
+  $('spotifyTopTracksOnly').disabled = !spotifyLoggedIn;
+  $('spotifyTopTracksOnly').addEventListener('change', async event => {
+    const filter = event.currentTarget;
+    if (!filter.checked) {
+      renderShortlist();
+      return;
+    }
+
+    filter.disabled = true;
+    $('shortlistStatus').textContent = 'Loading your Spotify top tracks…';
+    const loaded = await loadSpotifyTopTracks();
+    filter.disabled = !spotifyLoggedIn;
+    if (!loaded) {
+      filter.checked = false;
+      renderShortlist();
+      return;
+    }
+
+    const matches = localTracks.filter(track => track.spotifyId && spotifyTopTrackIds.has(String(track.spotifyId))).length;
+    $('shortlistStatus').textContent = `${matches} of your Spotify top tracks are in this catalogue`;
+    renderShortlist();
+  });
   $('clearShortlist').addEventListener('click', () => {
     trackOutcomes.clear(); resetRankingWhenSelectionChanges(); renderShortlist(); persistPreferences();
   });
@@ -622,13 +646,15 @@ function filteredTracks(ignoreOutcomeFilter = false) {
   const search = $('shortlistSearch').value.trim().toLowerCase();
   const australianOnly = $('australianOnly').checked;
   const popularOnly = $('popularOnly').checked;
+  const spotifyTopTracksOnly = $('spotifyTopTracksOnly').checked;
   return localTracks.filter(track => {
     const outcome = trackOutcomes.get(String(track.id));
     const matchesSearch = !search || String(track.title).toLowerCase().includes(search) || String(track.artist).toLowerCase().includes(search);
     const matchesLetter = !shortlistLetter || artistLetter(track.artist) === shortlistLetter;
     const matchesOutcome = ignoreOutcomeFilter || outcomeFilter === 'all' ||
       (outcomeFilter === 'unreviewed' ? !outcome : outcome === outcomeFilter);
-    return matchesSearch && matchesLetter && matchesOutcome && (!australianOnly || track.australian) && (!popularOnly || isPopularTrack(track));
+    const matchesSpotifyTopTracks = !spotifyTopTracksOnly || Boolean(track.spotifyId && spotifyTopTrackIds.has(String(track.spotifyId)));
+    return matchesSearch && matchesLetter && matchesOutcome && (!australianOnly || track.australian) && (!popularOnly || isPopularTrack(track)) && matchesSpotifyTopTracks;
   }).sort((a, b) =>
     String(a.artist).localeCompare(String(b.artist), undefined, { sensitivity: 'base', numeric: true }) ||
     String(a.title).localeCompare(String(b.title), undefined, { sensitivity: 'base', numeric: true })
@@ -804,6 +830,16 @@ async function updateSpotifyStatus() {
     spotifyLoggedIn = Boolean(data.loggedIn);
     $('spotifyLoginBtn').hidden = spotifyLoggedIn;
     $('spotifyProfile').hidden = !spotifyLoggedIn;
+    const topTracksFilter = $('spotifyTopTracksOnly');
+    if (topTracksFilter) topTracksFilter.disabled = !spotifyLoggedIn;
+    if (!spotifyLoggedIn) {
+      spotifyTopTrackIds.clear();
+      spotifyTopTracksLoaded = false;
+      if (topTracksFilter?.checked) {
+        topTracksFilter.checked = false;
+        if ($('shortlistList')) renderShortlist();
+      }
+    }
     $('spotifyDisplayName').textContent = data.profile?.displayName || 'Spotify account';
     const avatar = $('spotifyAvatar');
     if (data.profile?.avatarUrl) {
@@ -819,6 +855,31 @@ async function updateSpotifyStatus() {
     spotifyLoggedIn = false;
     $('spotifyLoginBtn').hidden = false;
     $('spotifyProfile').hidden = true;
+    spotifyTopTrackIds.clear();
+    spotifyTopTracksLoaded = false;
+    const topTracksFilter = $('spotifyTopTracksOnly');
+    if (topTracksFilter) {
+      topTracksFilter.disabled = true;
+      topTracksFilter.checked = false;
+    }
+  }
+}
+
+async function loadSpotifyTopTracks() {
+  if (spotifyTopTracksLoaded) return true;
+  try {
+    const response = await fetch('/api/spotify/top-tracks');
+    const data = await response.json();
+    if (!response.ok) {
+      if (response.status === 401) await updateSpotifyStatus();
+      throw new Error(data.error || 'Could not load Spotify top tracks.');
+    }
+    spotifyTopTrackIds = new Set((data.trackIds || []).map(String));
+    spotifyTopTracksLoaded = true;
+    return true;
+  } catch (error) {
+    toast(error.message || 'Could not load Spotify top tracks.');
+    return false;
   }
 }
 
