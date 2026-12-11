@@ -10,6 +10,7 @@ let trackOutcomes = new Map();
 let spotifyLoggedIn = false;
 let shortlistLetter = '';
 let outcomeFilter = 'all';
+let popularMarketTracks = [];
 let spotifyIframeApiPromise;
 let spotifyControllerPromise;
 let spotifyController;
@@ -524,6 +525,7 @@ async function loadLocalTracks() {
     const data = await response.json();
     if (!Array.isArray(data)) throw new Error('The local track catalogue is invalid');
 
+    popularMarketTracks = Array.isArray(category.popularTracks) ? category.popularTracks : [];
     localTracks = data.sort((a, b) => {
       const idA = Number.parseInt(a.id, 10);
       const idB = Number.parseInt(b.id, 10);
@@ -549,6 +551,7 @@ function bindShortlistControls() {
   $('shortlistSearch').dataset.bound = 'true';
   $('shortlistSearch').addEventListener('input', renderShortlist);
   $('australianOnly').addEventListener('change', renderShortlist);
+  $('popularOnly').addEventListener('change', renderShortlist);
   $('clearShortlist').addEventListener('click', () => {
     trackOutcomes.clear(); resetRankingWhenSelectionChanges(); renderShortlist(); persistPreferences();
   });
@@ -603,16 +606,29 @@ function artistLetter(artist) {
   return /^[A-Z]$/.test(first) ? first : '#';
 }
 
+function normalizePopularText(value) {
+  return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+function isPopularTrack(track) {
+  const title = normalizePopularText(track.title);
+  const artist = normalizePopularText(track.artist);
+  return popularMarketTracks.some(candidate =>
+    title.includes(normalizePopularText(candidate.title)) && artist.includes(normalizePopularText(candidate.artist))
+  );
+}
+
 function filteredTracks() {
   const search = $('shortlistSearch').value.trim().toLowerCase();
   const australianOnly = $('australianOnly').checked;
+  const popularOnly = $('popularOnly').checked;
   return localTracks.filter(track => {
     const outcome = trackOutcomes.get(String(track.id));
     const matchesSearch = !search || String(track.title).toLowerCase().includes(search) || String(track.artist).toLowerCase().includes(search);
     const matchesLetter = !shortlistLetter || artistLetter(track.artist) === shortlistLetter;
     const matchesOutcome = outcomeFilter === 'all' ||
       (outcomeFilter === 'unreviewed' ? !outcome : outcome === outcomeFilter);
-    return matchesSearch && matchesLetter && matchesOutcome && (!australianOnly || track.australian);
+    return matchesSearch && matchesLetter && matchesOutcome && (!australianOnly || track.australian) && (!popularOnly || isPopularTrack(track));
   }).sort((a, b) =>
     String(a.artist).localeCompare(String(b.artist), undefined, { sensitivity: 'base', numeric: true }) ||
     String(a.title).localeCompare(String(b.title), undefined, { sensitivity: 'base', numeric: true })
@@ -789,6 +805,7 @@ async function updateSpotifyStatus() {
 function resetShortlistFilters() {
   $('shortlistSearch').value = '';
   $('australianOnly').checked = false;
+  $('popularOnly').checked = false;
   shortlistLetter = '';
   outcomeFilter = 'all';
   $('artistFilter').querySelectorAll('.artist-chip').forEach(chip => chip.classList.toggle('active', chip.dataset.letter === ''));

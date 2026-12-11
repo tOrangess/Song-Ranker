@@ -99,3 +99,5 @@ dialog{width:min(520px,calc(100% - 32px));border:1px solid var(--line);border-ra
 .shortlist-track-copy strong{min-width:0;overflow-wrap:normal;word-break:normal}
 .result-art.artwork-missing{background:#252a34;object-fit:contain}
 @media(max-width:760px){.track-select{grid-template-columns:40px minmax(0,1fr)!important}}
+.shortlist-tools{grid-template-columns:minmax(240px,1fr) auto auto}
+@media(max-width:760px){.shortlist-tools{grid-template-columns:1fr}}
