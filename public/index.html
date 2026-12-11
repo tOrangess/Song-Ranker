@@ -29,6 +29,11 @@
       <div class="top-actions">
         <button class="button ghost" id="backToShortlistBtn" type="button" hidden>← Back to Shortlist</button>
         <button class="button ghost" id="spotifyLoginBtn">Log in with Spotify</button>
+        <div class="spotify-profile" id="spotifyProfile" hidden>
+          <img id="spotifyAvatar" alt="" hidden>
+          <span id="spotifyDisplayName"></span>
+          <button class="button ghost" id="spotifyLogoutBtn" type="button">Log out</button>
+        </div>
       </div>
     </header>
 
@@ -165,20 +170,6 @@
     </section>
   </template>
   </main>
-
-  <dialog id="spotifyDialog" aria-labelledby="spotifyDialogTitle">
-    <form method="dialog" class="dialog-card">
-      <button class="dialog-close" value="cancel" aria-label="Close">×</button>
-      <p class="eyebrow">Spotify</p>
-      <h2 id="spotifyDialogTitle">Log in to Spotify</h2>
-      <p>Use your own Spotify account to unlock track search and artwork. This app does not ask you to create or enter a Client ID.</p>
-      <div class="dialog-actions">
-        <button type="button" class="button ghost" id="disconnectSpotify">Log out</button>
-        <button type="button" class="button" id="connectSpotify">Log in with Spotify</button>
-      </div>
-      <p class="status" id="spotifyStatus" role="status" aria-live="polite"></p>
-    </form>
-  </dialog>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="app.js"></script>

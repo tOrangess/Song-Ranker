@@ -618,7 +618,7 @@ function isPopularTrack(track) {
   );
 }
 
-function filteredTracks() {
+function filteredTracks(ignoreOutcomeFilter = false) {
   const search = $('shortlistSearch').value.trim().toLowerCase();
   const australianOnly = $('australianOnly').checked;
   const popularOnly = $('popularOnly').checked;
@@ -626,7 +626,7 @@ function filteredTracks() {
     const outcome = trackOutcomes.get(String(track.id));
     const matchesSearch = !search || String(track.title).toLowerCase().includes(search) || String(track.artist).toLowerCase().includes(search);
     const matchesLetter = !shortlistLetter || artistLetter(track.artist) === shortlistLetter;
-    const matchesOutcome = outcomeFilter === 'all' ||
+    const matchesOutcome = ignoreOutcomeFilter || outcomeFilter === 'all' ||
       (outcomeFilter === 'unreviewed' ? !outcome : outcome === outcomeFilter);
     return matchesSearch && matchesLetter && matchesOutcome && (!australianOnly || track.australian) && (!popularOnly || isPopularTrack(track));
   }).sort((a, b) =>
@@ -685,8 +685,10 @@ function renderShortlist() {
 }
 
 function updateOutcomeCounts() {
-  const counts = { all: localTracks.length, unreviewed: 0, yes: 0, no: 0, maybe: 0 };
-  for (const track of localTracks) {
+  const counts = { all: 0, unreviewed: 0, yes: 0, no: 0, maybe: 0 };
+  const matchingTracks = filteredTracks(true);
+  counts.all = matchingTracks.length;
+  for (const track of matchingTracks) {
     const outcome = trackOutcomes.get(String(track.id));
     if (outcome) counts[outcome]++;
     else counts.unreviewed++;
@@ -695,9 +697,10 @@ function updateOutcomeCounts() {
     const countElement = $(`outcomeCount-${outcome}`);
     if (countElement) countElement.textContent = count;
   }
-  $('shortlistCount').textContent = counts.yes;
-  $('startShortlist').textContent = `Rank ${counts.yes} songs`;
-  $('startShortlist').disabled = counts.yes < 2;
+  const totalYes = getSelectedTracks().length;
+  $('shortlistCount').textContent = totalYes;
+  $('startShortlist').textContent = `Rank ${totalYes} songs`;
+  $('startShortlist').disabled = totalYes < 2;
   updateRankerStartState();
 }
 
@@ -796,10 +799,27 @@ function exportCsv() {
 async function updateSpotifyStatus() {
   try {
     const response = await fetch('/api/spotify/status');
-    const data = await response.json(); spotifyLoggedIn = data.loggedIn;
-    $('spotifyLoginBtn').textContent = spotifyLoggedIn ? 'Spotify account' : 'Log in with Spotify';
-    $('spotifyStatus').textContent = spotifyLoggedIn ? 'You are logged in to Spotify.' : 'You are not logged in.';
-  } catch { spotifyLoggedIn = false; }
+    if (!response.ok) throw new Error('Spotify status unavailable');
+    const data = await response.json();
+    spotifyLoggedIn = Boolean(data.loggedIn);
+    $('spotifyLoginBtn').hidden = spotifyLoggedIn;
+    $('spotifyProfile').hidden = !spotifyLoggedIn;
+    $('spotifyDisplayName').textContent = data.profile?.displayName || 'Spotify account';
+    const avatar = $('spotifyAvatar');
+    if (data.profile?.avatarUrl) {
+      avatar.src = data.profile.avatarUrl;
+      avatar.alt = '';
+      avatar.hidden = false;
+      avatar.onerror = () => { avatar.hidden = true; };
+    } else {
+      avatar.removeAttribute('src');
+      avatar.hidden = true;
+    }
+  } catch {
+    spotifyLoggedIn = false;
+    $('spotifyLoginBtn').hidden = false;
+    $('spotifyProfile').hidden = true;
+  }
 }
 
 function resetShortlistFilters() {
@@ -857,16 +877,17 @@ window.addEventListener('keydown', event => {
 });
 
 $('spotifyLoginBtn').addEventListener('click', () => {
-  if (spotifyLoggedIn) $('spotifyDialog').showModal();
-  else location.href = '/api/spotify/login';
+  location.href = '/api/spotify/login';
 });
-$('connectSpotify').addEventListener('click', () => { location.href = '/api/spotify/login'; });
-$('disconnectSpotify').addEventListener('click', async () => {
-  await fetch('/api/spotify/logout', { method: 'POST' });
-  spotifyLoggedIn = false;
-  $('spotifyDialog').close();
-  updateSpotifyStatus();
-  toast('Logged out of Spotify');
+$('spotifyLogoutBtn').addEventListener('click', async () => {
+  try {
+    const response = await fetch('/api/spotify/logout', { method: 'POST' });
+    if (!response.ok) throw new Error('Spotify logout failed');
+    await updateSpotifyStatus();
+    toast('Logged out of Spotify');
+  } catch (error) {
+    toast(error.message);
+  }
 });
 
 updateSpotifyStatus().finally(() => {

@@ -101,3 +101,8 @@ dialog{width:min(520px,calc(100% - 32px));border:1px solid var(--line);border-ra
 @media(max-width:760px){.track-select{grid-template-columns:40px minmax(0,1fr)!important}}
 .shortlist-tools{grid-template-columns:minmax(240px,1fr) auto auto}
 @media(max-width:760px){.shortlist-tools{grid-template-columns:1fr}}
+.spotify-profile{display:flex;align-items:center;gap:9px;min-height:44px}
+.spotify-profile img{width:34px;height:34px;flex:0 0 34px;border:1px solid var(--line);border-radius:50%;object-fit:cover;background:var(--panel-2)}
+.spotify-profile span{max-width:170px;overflow:hidden;color:var(--text);font-size:13px;font-weight:800;text-overflow:ellipsis;white-space:nowrap}
+.spotify-profile .button{min-height:40px;padding:0 12px}
+@media(max-width:760px){.topbar{height:auto;min-height:64px;align-items:flex-start;flex-wrap:wrap;gap:8px;padding-bottom:8px}.top-actions{margin-left:auto;flex-wrap:wrap;justify-content:flex-end}.spotify-profile span{max-width:105px}}

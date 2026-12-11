@@ -26,8 +26,31 @@ app.use(express.static(__dirname, { index: false, dotfiles: 'ignore' }));
 
 // API routes are registered before the SPA fallback below.
 
-app.get('/api/spotify/status', (req, res) => {
-  res.json({ loggedIn: Boolean(parseCookies(req.headers.cookie)[spotifyCookieName]) });
+app.get('/api/spotify/status', async (req, res) => {
+  const session = await getSpotifySession(req, res);
+  if (!session) return res.json({ loggedIn: false, profile: null });
+
+  try {
+    const response = await fetch('https://api.spotify.com/v1/me', {
+      headers: { Authorization: `Bearer ${session.accessToken}` }
+    });
+    if (response.status === 401) {
+      res.setHeader('Set-Cookie', `${spotifyCookieName}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
+      return res.json({ loggedIn: false, profile: null });
+    }
+    if (!response.ok) return res.json({ loggedIn: true, profile: null });
+
+    const profile = await response.json();
+    res.json({
+      loggedIn: true,
+      profile: {
+        displayName: profile.display_name || profile.id || 'Spotify account',
+        avatarUrl: profile.images?.find(image => image.url)?.url || null
+      }
+    });
+  } catch {
+    res.json({ loggedIn: true, profile: null });
+  }
 });
 
 app.get('/api/spotify/login', (req, res) => {
