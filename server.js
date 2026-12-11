@@ -62,7 +62,7 @@ app.get('/api/spotify/login', (req, res) => {
   res.setHeader('Set-Cookie', `spotify_oauth_state=${state}; Path=/; HttpOnly; SameSite=Lax; Max-Age=600`);
   const redirectUri = getSpotifyRedirectUri(req);
   const params = new URLSearchParams({
-    response_type: 'code', client_id: clientId, scope: 'user-read-private user-top-read',
+    response_type: 'code', client_id: clientId, scope: 'user-read-private user-top-read playlist-modify-public playlist-modify-private',
     redirect_uri: redirectUri, state
   });
   res.redirect(`https://accounts.spotify.com/authorize?${params}`);
@@ -159,6 +159,72 @@ app.get('/api/spotify/top-tracks', async (req, res) => {
     res.json({ trackIds: (data.items || []).map(track => track.id).filter(Boolean) });
   } catch {
     res.status(502).json({ error: 'Unable to load top tracks from Spotify.' });
+  }
+});
+
+app.post('/api/spotify/playlists', async (req, res) => {
+  const session = await getSpotifySession(req, res);
+  if (!session) return res.status(401).json({ error: 'Log in to Spotify to create a playlist.' });
+
+  const name = String(req.body?.name || '').trim();
+  const description = String(req.body?.description || '').trim();
+  const isPublic = req.body?.isPublic === true;
+  const trackIds = Array.isArray(req.body?.trackIds)
+    ? req.body.trackIds.filter(id => typeof id === 'string' && /^[A-Za-z0-9]{22}$/.test(id))
+    : [];
+
+  if (!name || name.length > 100) return res.status(400).json({ error: 'Playlist name must be between 1 and 100 characters.' });
+  if (description.length > 300) return res.status(400).json({ error: 'Playlist details cannot exceed 300 characters.' });
+  if (!trackIds.length) return res.status(400).json({ error: 'No ranked songs have Spotify matches.' });
+  if (trackIds.length > 1000) return res.status(400).json({ error: 'A playlist can include at most 1,000 ranked songs.' });
+
+  const headers = { Authorization: `Bearer ${session.accessToken}`, 'Content-Type': 'application/json' };
+  try {
+    const createResponse = await fetch('https://api.spotify.com/v1/me/playlists', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ name, description, public: isPublic, collaborative: false })
+    });
+    const playlist = await createResponse.json().catch(() => ({}));
+    if (!createResponse.ok) {
+      const needsConsent = createResponse.status === 403;
+      return res.status(createResponse.status).json({
+        error: needsConsent
+          ? 'Spotify needs playlist permissions. Log out and back in, then approve playlist access.'
+          : playlist.error?.message || 'Spotify could not create the playlist.',
+        needsConsent
+      });
+    }
+
+    let addedTrackCount = 0;
+    for (let offset = 0; offset < trackIds.length; offset += 100) {
+      const uris = trackIds.slice(offset, offset + 100).map(id => `spotify:track:${id}`);
+      const addResponse = await fetch(`https://api.spotify.com/v1/playlists/${encodeURIComponent(playlist.id)}/items`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ uris })
+      });
+      if (!addResponse.ok) {
+        const error = await addResponse.json().catch(() => ({}));
+        const needsConsent = addResponse.status === 403;
+        return res.status(502).json({
+          error: needsConsent
+            ? 'The playlist was created, but Spotify needs playlist permissions to add songs. Log out and back in, then approve playlist access.'
+            : error.error?.message || 'Playlist was created, but Spotify could not add all ranked songs.',
+          needsConsent,
+          playlistUrl: playlist.external_urls?.spotify || null,
+          addedTrackCount
+        });
+      }
+      addedTrackCount += uris.length;
+    }
+
+    res.status(201).json({
+      playlistUrl: playlist.external_urls?.spotify || null,
+      addedTrackCount
+    });
+  } catch {
+    res.status(502).json({ error: 'Could not connect to Spotify to create the playlist.' });
   }
 });
 

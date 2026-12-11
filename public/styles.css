@@ -101,8 +101,23 @@ dialog{width:min(520px,calc(100% - 32px));border:1px solid var(--line);border-ra
 @media(max-width:760px){.track-select{grid-template-columns:40px minmax(0,1fr)!important}}
 .shortlist-tools{grid-template-columns:minmax(240px,1fr) auto auto auto}
 @media(max-width:760px){.shortlist-tools{grid-template-columns:1fr}}
+.spotify-playlist-form{margin:10px 0 24px;padding:18px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+.playlist-form-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:14px}
+.playlist-form-heading h3{margin:3px 0 0;font-size:18px}
+.playlist-form-fields{display:grid;grid-template-columns:minmax(200px,1fr) minmax(240px,1.5fr) minmax(140px,.7fr);gap:12px;align-items:start}
+.playlist-field{display:flex;flex-direction:column;gap:6px;color:var(--muted);font-size:13px;font-weight:800}
+.playlist-field input,.playlist-field textarea,.playlist-field select{width:100%;min-height:42px;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text);font:inherit;font-weight:500}
+.playlist-field textarea{resize:vertical;min-height:64px}
+.playlist-status{min-height:18px;margin:12px 0 0;color:var(--muted);font-size:13px}
+.playlist-link{display:inline-block;margin-top:8px;color:var(--accent);font-weight:800}
+@media(max-width:760px){.playlist-form-heading{align-items:flex-start;flex-direction:column}.playlist-form-fields{grid-template-columns:1fr}}
 .spotify-profile{display:flex;align-items:center;gap:9px;min-height:44px}
 .spotify-profile img{width:34px;height:34px;flex:0 0 34px;border:1px solid var(--line);border-radius:50%;object-fit:cover;background:var(--panel-2)}
 .spotify-profile span{max-width:170px;overflow:hidden;color:var(--text);font-size:13px;font-weight:800;text-overflow:ellipsis;white-space:nowrap}
 .spotify-profile .button{min-height:40px;padding:0 12px}
 @media(max-width:760px){.topbar{height:auto;min-height:64px;align-items:flex-start;flex-wrap:wrap;gap:8px;padding-bottom:8px}.top-actions{margin-left:auto;flex-wrap:wrap;justify-content:flex-end}.spotify-profile span{max-width:105px}}
+.shortlist-tools .australian-toggle{height:auto;min-height:52px;padding:7px 12px!important}
+.filter-label-copy{display:grid;gap:3px;min-width:0}
+.filter-label-copy>span{font-size:13px}
+.filter-label-copy small{color:var(--muted);font-size:10px;font-weight:600;line-height:1.2;white-space:normal}
+.ranking-help{text-align:center;color:var(--muted);font-size:12px;margin:0 0 12px}

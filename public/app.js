@@ -18,6 +18,8 @@ let spotifyControllerPromise;
 let spotifyController;
 let currentSpotifyUri = '';
 const thumbnailPromises = new Map();
+let rankingRecords = [];
+let spotifyPlaylistCreating = false;
 
 function escapeHtml(value) {
   return String(value).replace(/[&<>'"]/g, char => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', "'":'&#39;', '"':'&quot;' }[char]));
@@ -415,9 +417,10 @@ function showResult() {
   $('resultsView').hidden = false;
   let ranking = 1, sameRank = 1;
   const rows = [];
+  rankingRecords = lstMember[0].map(recordForIndex);
 
-  for (let i = 0; i < namMember.length; i++) {
-    const record = recordForIndex(lstMember[0][i]);
+  for (let i = 0; i < rankingRecords.length; i++) {
+    const record = rankingRecords[i];
     rows.push({ rank: ranking, record });
     if (i < namMember.length - 1) {
       if (equal[lstMember[0][i]] === lstMember[0][i + 1]) sameRank++;
@@ -434,6 +437,7 @@ function showResult() {
     return `<article class="result-row"><div class="result-rank">${row.rank}</div><img class="result-art" alt="" loading="lazy"><div><div class="result-name">${escapeHtml(record.title)}</div><div class="result-artist">${escapeHtml(record.artist)}</div></div>${mediaControl}</article>`;
   }).join('');
   loadResultArtwork();
+  updateSpotifyPlaylistForm();
   $('resultsTitle').focus();
   persistPreferences();
 }
@@ -832,6 +836,9 @@ async function updateSpotifyStatus() {
     $('spotifyProfile').hidden = !spotifyLoggedIn;
     const topTracksFilter = $('spotifyTopTracksOnly');
     if (topTracksFilter) topTracksFilter.disabled = !spotifyLoggedIn;
+    $('spotifyTopTracksHelp').textContent = spotifyLoggedIn
+      ? 'Based on approx. one year of listening'
+      : 'Log in to use your one-year listening history';
     if (!spotifyLoggedIn) {
       spotifyTopTrackIds.clear();
       spotifyTopTracksLoaded = false;
@@ -851,6 +858,7 @@ async function updateSpotifyStatus() {
       avatar.removeAttribute('src');
       avatar.hidden = true;
     }
+    updateSpotifyPlaylistForm();
   } catch {
     spotifyLoggedIn = false;
     $('spotifyLoginBtn').hidden = false;
@@ -862,6 +870,60 @@ async function updateSpotifyStatus() {
       topTracksFilter.disabled = true;
       topTracksFilter.checked = false;
     }
+    $('spotifyTopTracksHelp').textContent = 'Log in to use your one-year listening history';
+    updateSpotifyPlaylistForm();
+  }
+}
+
+function updateSpotifyPlaylistForm() {
+  const button = $('createSpotifyPlaylist');
+  if (!button) return;
+  const availableCount = rankingRecords.filter(record => record.spotifyId).length;
+  const missingCount = rankingRecords.length - availableCount;
+  button.disabled = spotifyPlaylistCreating || !spotifyLoggedIn || availableCount === 0;
+  if (spotifyPlaylistCreating) return;
+  if (!spotifyLoggedIn) {
+    $('spotifyPlaylistStatus').textContent = 'Log in to Spotify to create a playlist.';
+  } else if (!availableCount) {
+    $('spotifyPlaylistStatus').textContent = 'No ranked songs have Spotify matches.';
+  } else {
+    $('spotifyPlaylistStatus').textContent = `${availableCount} ranked song${availableCount === 1 ? '' : 's'} will be added in order${missingCount ? `; ${missingCount} without Spotify matches will be skipped` : ''}.`;
+  }
+}
+
+async function createSpotifyPlaylist(event) {
+  event.preventDefault();
+  const rankedTrackIds = rankingRecords.map(record => record.spotifyId).filter(Boolean);
+  if (!spotifyLoggedIn || !rankedTrackIds.length) return updateSpotifyPlaylistForm();
+
+  spotifyPlaylistCreating = true;
+  $('createSpotifyPlaylist').disabled = true;
+  $('spotifyPlaylistLink').hidden = true;
+  $('spotifyPlaylistStatus').textContent = 'Creating your Spotify playlist…';
+
+  try {
+    const response = await fetch('/api/spotify/playlists', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: $('spotifyPlaylistName').value.trim(),
+        description: $('spotifyPlaylistDescription').value.trim(),
+        isPublic: $('spotifyPlaylistVisibility').value === 'public',
+        trackIds: rankedTrackIds
+      })
+    });
+    const data = await response.json();
+    if (data.playlistUrl) {
+      $('spotifyPlaylistLink').href = data.playlistUrl;
+      $('spotifyPlaylistLink').hidden = false;
+    }
+    if (!response.ok) throw new Error(data.error || 'Spotify could not create the playlist.');
+    $('spotifyPlaylistStatus').textContent = `Playlist created with ${data.addedTrackCount} ranked songs.`;
+  } catch (error) {
+    $('spotifyPlaylistStatus').textContent = error.message || 'Spotify could not create the playlist.';
+  } finally {
+    spotifyPlaylistCreating = false;
+    $('createSpotifyPlaylist').disabled = !spotifyLoggedIn || rankedTrackIds.length === 0;
   }
 }
 
@@ -914,6 +976,7 @@ $('rankerStartBtn').addEventListener('click', async () => {
 $('undoBtn').addEventListener('click', undo);
 $('exportBtn').addEventListener('click', exportCsv);
 $('restartBtn').addEventListener('click', () => initList());
+$('spotifyPlaylistForm').addEventListener('submit', createSpotifyPlaylist);
 $('resultsList').addEventListener('click', event => {
   const button = event.target.closest('.result-link[data-result-index]');
   if (!button) return;

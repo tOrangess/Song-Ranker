@@ -59,7 +59,7 @@
       <div class="source-copy">
         <p class="eyebrow">Category</p>
         <h2 id="sourceTitle">Triple J Hottest 100 - 2026</h2>
-        <p id="sourceMeta">Create a shortlist based on this years Triple J Hottest 100</p>
+        <p id="sourceMeta">Browse songs, mark Yes, No, or Maybe, then rank at least two Yes picks.</p>
       </div>
       <div class="source-controls">
         <button class="button" id="localTracksBtn">Browse &amp; create shortlist</button>
@@ -86,6 +86,7 @@
           <div class="progress-track" role="progressbar" aria-label="Ranking progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="progress-bar" id="progressBar"></div></div>
         </div>
       </div>
+      <p class="ranking-help">Choose the song you prefer. Both and Skip mark a tie; Undo reverses your last choice.</p>
 
       <div class="battle-grid" id="battleGrid">
         <div class="battle-song">
@@ -119,6 +120,22 @@
         <div><p class="eyebrow">Final ranking</p><h2 id="resultsTitle" tabindex="-1">Your top songs</h2></div>
         <div class="results-actions"><button class="button ghost" id="restartBtn">Rank again</button><button class="button" id="exportBtn">Export CSV</button></div>
       </div>
+      <form class="spotify-playlist-form" id="spotifyPlaylistForm">
+        <div class="playlist-form-heading">
+          <div>
+            <p class="eyebrow">Spotify</p>
+            <h3>Create a playlist from this ranking</h3>
+          </div>
+          <button class="button" id="createSpotifyPlaylist" type="submit">Create playlist</button>
+        </div>
+        <div class="playlist-form-fields">
+          <label class="playlist-field">Name<input id="spotifyPlaylistName" name="name" type="text" maxlength="100" required value="My Song Ranker Results"></label>
+          <label class="playlist-field">Details<textarea id="spotifyPlaylistDescription" name="description" maxlength="300" rows="2" placeholder="Add a description"></textarea></label>
+          <label class="playlist-field">Visibility<select id="spotifyPlaylistVisibility" name="visibility"><option value="private">Private</option><option value="public">Public</option></select></label>
+        </div>
+        <p class="playlist-status" id="spotifyPlaylistStatus" role="status" aria-live="polite"></p>
+        <a class="playlist-link" id="spotifyPlaylistLink" target="_blank" rel="noopener noreferrer" hidden>Open playlist in Spotify</a>
+      </form>
       <div class="results-list" id="resultsList"></div>
     </section>
     </section>
@@ -144,8 +161,8 @@
           <input id="shortlistSearch" type="search" aria-label="Search songs by song or artist" placeholder="Search songs or artists" autocomplete="off">
         </label>
         <label class="australian-toggle"><input id="australianOnly" type="checkbox"><span>Australian artists</span></label>
-        <label class="australian-toggle popular-toggle" title="Candidates listed in the Sportsbet market, checked 11 Dec 2026"><input id="popularOnly" type="checkbox"><span>Popular picks</span></label>
-        <label class="australian-toggle spotify-top-toggle" title="Spotify's long-term top tracks, based on approximately one year of listening"><input id="spotifyTopTracksOnly" type="checkbox" disabled><span>Spotify top tracks (1 year)</span></label>
+        <label class="australian-toggle popular-toggle" title="Candidates listed in the Sportsbet market, checked 11 Dec 2026"><input id="popularOnly" type="checkbox"><span class="filter-label-copy"><span>Popular picks</span><small>Market snapshot, not chart order</small></span></label>
+        <label class="australian-toggle spotify-top-toggle" title="Spotify's long-term top tracks, based on approximately one year of listening"><input id="spotifyTopTracksOnly" type="checkbox" disabled><span class="filter-label-copy"><span>Spotify top tracks</span><small id="spotifyTopTracksHelp">Log in to use your one-year listening history</small></span></label>
       </div>
 
       <div class="artist-filter" id="artistFilter" role="group" aria-label="Filter by artist name"></div>
@@ -163,7 +180,7 @@
         <span id="filteredCount" role="status" aria-live="polite" aria-atomic="true">0 tracks</span>
         <div>
           <button class="button ghost small-button" id="clearShortlist">Clear all selections</button>
-          <button class="button ghost small-button" id="selectFiltered">Set all as Yes</button>
+          <button class="button ghost small-button" id="selectFiltered">Set filtered songs as Yes</button>
         </div>
       </div>
 
