@@ -292,7 +292,7 @@ async function playSharedSpotify(record, sourceButton) {
   $('sharedPlayerPanel').hidden = false;
   $('sharedPlayerTitle').textContent = `${record.title} — ${record.artist}`;
   $('sharedPlayerStatus').textContent = 'Loading Spotify player…';
-  document.querySelectorAll('.track-listen-button').forEach(button => {
+  document.querySelectorAll('.track-listen-button, .result-link[data-result-index]').forEach(button => {
     button.setAttribute('aria-pressed', String(button === sourceButton));
   });
   $('sharedPlayerPanel').scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -324,7 +324,7 @@ function closeSharedSpotifyPlayer() {
   $('sharedSpotifyPlayerHost').querySelector('.shared-player-fallback')?.remove();
   currentSpotifyUri = '';
   $('sharedPlayerPanel').hidden = true;
-  document.querySelectorAll('.track-listen-button').forEach(button => button.setAttribute('aria-pressed', 'false'));
+  document.querySelectorAll('.track-listen-button, .result-link[data-result-index]').forEach(button => button.setAttribute('aria-pressed', 'false'));
 }
 
 function loadTrackThumbnail(record) {
@@ -425,8 +425,10 @@ function showResult() {
   $('resultsList').innerHTML = rows.map((row, index) => {
     const record = row.record;
     const url = getTrackUrl(record);
-    const sourceLabel = record.spotifyId ? 'Open on Spotify' : 'Find on YouTube';
-    return `<article class="result-row" data-result-index="${index}"><div class="result-rank">${row.rank}</div><img class="result-art" alt="" loading="lazy"><div><div class="result-name">${escapeHtml(record.title)}</div><div class="result-artist">${escapeHtml(record.artist)}</div></div><a class="result-link" href="${url}" target="_blank" rel="noopener noreferrer" title="${sourceLabel}" aria-label="${sourceLabel} for ${escapeHtml(record.title)} by ${escapeHtml(record.artist)}">♪</a></article>`;
+    const mediaControl = record.spotifyId
+      ? `<button class="result-link" type="button" data-result-index="${index}" aria-controls="sharedSpotifyPlayer" aria-pressed="false" title="Play on Spotify" aria-label="Play ${escapeHtml(record.title)} by ${escapeHtml(record.artist)} on Spotify">♪</button>`
+      : `<a class="result-link" href="${url}" target="_blank" rel="noopener noreferrer" title="Open on YouTube in a new tab" aria-label="Find ${escapeHtml(record.title)} by ${escapeHtml(record.artist)} on YouTube in a new tab">♪</a>`;
+    return `<article class="result-row"><div class="result-rank">${row.rank}</div><img class="result-art" alt="" loading="lazy"><div><div class="result-name">${escapeHtml(record.title)}</div><div class="result-artist">${escapeHtml(record.artist)}</div></div>${mediaControl}</article>`;
   }).join('');
   loadResultArtwork();
   $('resultsTitle').focus();
@@ -814,6 +816,12 @@ $('rankerStartBtn').addEventListener('click', async () => {
 $('undoBtn').addEventListener('click', undo);
 $('exportBtn').addEventListener('click', exportCsv);
 $('restartBtn').addEventListener('click', () => initList());
+$('resultsList').addEventListener('click', event => {
+  const button = event.target.closest('.result-link[data-result-index]');
+  if (!button) return;
+  const record = recordForIndex(lstMember[0][Number(button.dataset.resultIndex)]);
+  playSharedSpotify(record, button);
+});
 $('leftCard').addEventListener('click', event => { if (!event.target.closest('.cover') && finishFlag === 0) sortList(-1); });
 $('rightCard').addEventListener('click', event => { if (!event.target.closest('.cover') && finishFlag === 0) sortList(1); });
 $('likeBothBtn').addEventListener('click', () => { if (finishFlag === 0) sortList(0); });
